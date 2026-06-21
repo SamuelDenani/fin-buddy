@@ -1,0 +1,10 @@
+# built binaries
+/fin
+/fin-*
+*.exe
+/dist/
+
+# local databases
+*.db
+*.db-wal
+*.db-shm

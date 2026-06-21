@@ -1,0 +1,110 @@
+# Finance Buddy (`fin`)
+
+A personal finance manager that lives in the terminal. CLI-first with a TUI
+fallback: run a command with all its required flags and it writes directly; leave
+some out and a [Charm Huh](https://github.com/charmbracelet/huh) form pops up,
+pre-filled with whatever you passed. Built for speed, predictability, and staying
+in the terminal.
+
+> Money is integer cents everywhere — floats never touch it. Amounts parse and
+> format at the boundary only (`R$ 1.234,56`), pt-BR by default.
+
+## Features
+
+- **Transactions** — income & expense (no transfers; it's a tracker, not a bank).
+- **Payment methods** — cash / debit / pix / credit. Records *how* you paid.
+- **Installments** — credit-card *parcelamento*, created right from the expense
+  flow (`--parcels N`). Parcels always sum to the exact total.
+- **Recurring** — salary, subscriptions, etc. Idempotent materialization on
+  `fin sync`; day-31 rules clamp gracefully to short months.
+- **Budgets & diagnostics** — per-category monthly budgets, cashflow, category
+  breakdown, budget vs actual.
+- **Invoices** — preview open credit-card invoices using each card's
+  closing/due days (`fin invoice`).
+- **Categories & tags** — categories drive budgeting; tags exist in the schema.
+
+Local-first: pure-Go SQLite ([`modernc.org/sqlite`](https://modernc.org/sqlite)),
+no CGo, no network on the hot path.
+
+## Install
+
+### Download a release
+
+Grab a binary from the [Releases](../../releases) page:
+
+- **Linux** (Ubuntu/Debian, amd64): `fin-linux-amd64`
+- **Windows** (amd64): `fin-windows-amd64.exe`
+
+```sh
+# Linux
+chmod +x fin-linux-amd64
+sudo mv fin-linux-amd64 /usr/local/bin/fin
+fin --help
+```
+
+### From source
+
+Requires Go 1.26+.
+
+```sh
+go install github.com/SamuelDenani/fin-buddy/cmd/fin@latest   # or, in a clone:
+go install ./cmd/fin
+```
+
+The binary lands in `$(go env GOPATH)/bin` — make sure that's on your `PATH`.
+
+## Quick start
+
+```sh
+fin method add -n "Nubank" -k credit --closing 14 --due 21
+fin category add -n Food
+fin add expense -a 32,50 -c Food -t "Takeout"        # writes directly
+fin add expense                                       # missing fields -> TUI form
+fin list -m 2026-06
+fin diag                                              # cashflow + breakdown
+fin invoice                                           # open credit-card invoices
+```
+
+### Installments & recurring (from the expense flow)
+
+```sh
+fin add expense -a 1200,00 -c Electronics -t Phone --card Nubank --parcels 12
+fin add expense -a 9,99 -c Subscriptions -t Spotify --card Nubank -r -f monthly --dy 11
+fin sync                                               # materialize what's due
+```
+
+## Commands
+
+| Command | Aliases | What |
+|---|---|---|
+| `add expense\|income` | `a` / `exp`,`e` / `inc`,`i` | add a transaction (one-off, `--parcels`, or `--recurring`) |
+| `list` | `ls`, `l` | list/filter transactions |
+| `tx edit\|rm` | `t` | edit/delete a transaction |
+| `method` | `m` | manage payment methods |
+| `category` | `cat`, `c` | manage categories |
+| `installment` | `inst` | manage installments (`ls/show/pay/edit/rm`) |
+| `recurring` | `rec` | manage recurring rules (`ls/pause/resume/rm`) |
+| `sync` | `s` | materialize due recurring transactions |
+| `budget` | `bud`, `b` | per-category monthly budgets |
+| `diag` | `report`, `d` | local diagnostics |
+| `invoice` | `bill`, `inv` | open credit-card invoice preview |
+| `config` | `cfg` | app config |
+
+Most flags have single-letter shorthands (`-a` amount, `-c` category, `-t`
+title, …). Where two collide, the primary keeps the letter and the other gets a
+two-letter alias (`--cd` card, `--dy` day, `--ty` type).
+
+## Config
+
+```sh
+fin config ls
+fin config set inputCurrencyCents true   # bare integers are cents: 500 -> R$ 5,00
+fin config set default_method Nubank     # default card so you don't type it
+```
+
+Database lives at `$XDG_DATA_HOME/fin/fin.db` (default `~/.local/share/fin/fin.db`),
+WAL-mode SQLite.
+
+## Stack
+
+Go · [Cobra](https://github.com/spf13/cobra) · [Charm Huh / Bubble Tea / Lip Gloss / Bubbles](https://github.com/charmbracelet) · [`modernc.org/sqlite`](https://modernc.org/sqlite).
