@@ -298,20 +298,21 @@ func appendBurndown(out []Insight, md MonthData) []Insight {
 	elapsed := daysElapsed(md.Month, md.Today, md.DaysInMonth)
 	daysLeft := md.DaysInMonth - elapsed
 
-	// Pick the worst-off category (highest pctUsed).
-	worst := md.Budgets[0]
-	worstPct := int(int64(worst.Actual) * 100 / int64(worst.Budget))
-	for _, b := range md.Budgets[1:] {
+	var worst CatBudget
+	var worstPct int
+	var found bool
+	for _, b := range md.Budgets {
 		if b.Budget <= 0 {
 			continue
 		}
 		pct := int(int64(b.Actual) * 100 / int64(b.Budget))
-		if pct > worstPct {
+		if !found || pct > worstPct {
 			worst = b
 			worstPct = pct
+			found = true
 		}
 	}
-	if worst.Budget <= 0 {
+	if !found {
 		return out
 	}
 

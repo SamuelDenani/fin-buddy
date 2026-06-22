@@ -263,4 +263,48 @@ func TestBurndownInsight(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("zero-budget first, valid second", func(t *testing.T) {
+		md := MonthData{
+			Month: "2026-06", Today: "2026-06-15", DaysInMonth: 30,
+			Budgets: []CatBudget{
+				{Name: "Misc", Budget: 0, Actual: 0},
+				{Name: "Food", Budget: 25000, Actual: 8000},
+			},
+		}
+		ins := Compute(md)
+		var got *Insight
+		for i := range ins {
+			if ins[i].Kind == "burndown" {
+				got = &ins[i]
+				break
+			}
+		}
+		if got == nil {
+			t.Fatal("no burndown insight returned")
+		}
+		if got.Severity != SevGood {
+			t.Errorf("severity = %d, want %d", got.Severity, SevGood)
+		}
+		wantMsg := "Food is at 32% of budget with 15 days left. You have plenty of room."
+		if got.Message != wantMsg {
+			t.Errorf("message:\n got  %q\nwant %q", got.Message, wantMsg)
+		}
+	})
+
+	t.Run("all budgets zero or negative", func(t *testing.T) {
+		md := MonthData{
+			Month: "2026-06", Today: "2026-06-15", DaysInMonth: 30,
+			Budgets: []CatBudget{
+				{Name: "Misc", Budget: 0, Actual: 0},
+				{Name: "Food", Budget: -100, Actual: 50},
+			},
+		}
+		ins := Compute(md)
+		for i := range ins {
+			if ins[i].Kind == "burndown" {
+				t.Fatalf("expected no burndown insight, got %+v", ins[i])
+			}
+		}
+	})
 }
