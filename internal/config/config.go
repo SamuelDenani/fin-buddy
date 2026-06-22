@@ -3,6 +3,8 @@ package config
 import (
 	"fmt"
 	"sort"
+	"strconv"
+	"strings"
 
 	"github.com/SamuelDenani/fin-buddy/internal/store"
 )
@@ -10,19 +12,23 @@ import (
 // Keys for app config (static preferences). Recurring rules are a separate
 // concern stored in their own table — do not conflate.
 const (
-	KeyCurrency    = "currency"
-	KeyInputCents  = "inputCurrencyCents"
-	KeyDefaultMeth = "default_method"
-	KeyFiscalStart = "fiscal_start"
-	KeyAIEnabled   = "ai.enabled"
+	KeyCurrency             = "currency"
+	KeyInputCents           = "inputCurrencyCents"
+	KeyDefaultMeth          = "default_method"
+	KeyFiscalStart          = "fiscal_start"
+	KeyAIEnabled            = "ai.enabled"
+	KeyBudgetAlertThreshold = "budgetAlertThreshold"
+	KeyAIModel              = "ai.model"
 )
 
 var defaults = map[string]string{
-	KeyCurrency:    "BRL",
-	KeyInputCents:  "false",
-	KeyDefaultMeth: "",
-	KeyFiscalStart: "1",
-	KeyAIEnabled:   "false",
+	KeyCurrency:             "BRL",
+	KeyInputCents:           "false",
+	KeyDefaultMeth:          "",
+	KeyFiscalStart:          "1",
+	KeyAIEnabled:            "false",
+	KeyBudgetAlertThreshold: "80",
+	KeyAIModel:              "claude-haiku-4-5",
 }
 
 // Config is the in-memory cache of the config table, loaded once at startup.
@@ -112,4 +118,36 @@ func KnownKeys() []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// BudgetAlertThreshold is the percent-of-budget at which a new expense triggers
+// an alert. 0 disables. A corrupt stored value falls back to 80 rather than
+// silently disabling alerts.
+func (c *Config) BudgetAlertThreshold() int {
+	n, err := strconv.Atoi(strings.TrimSpace(c.values[KeyBudgetAlertThreshold]))
+	if err != nil {
+		return 80
+	}
+	return n
+}
+
+// AIModel returns the configured Anthropic model id, defaulting to Haiku.
+func (c *Config) AIModel() string {
+	if v := strings.TrimSpace(c.values[KeyAIModel]); v != "" {
+		return v
+	}
+	return "claude-haiku-4-5"
+}
+
+// ValidateValue checks a value before it is written for keys that carry rules.
+// Keys without rules return nil.
+func ValidateValue(key, value string) error {
+	switch key {
+	case KeyBudgetAlertThreshold:
+		n, err := strconv.Atoi(strings.TrimSpace(value))
+		if err != nil || n < 0 || n > 1000 {
+			return fmt.Errorf("budgetAlertThreshold must be an integer 0..1000 (0 disables)")
+		}
+	}
+	return nil
 }

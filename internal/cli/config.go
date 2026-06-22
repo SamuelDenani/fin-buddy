@@ -57,6 +57,9 @@ func configSetCmd() *cobra.Command {
 			if !config.IsKnownKey(args[0]) {
 				return fmt.Errorf("unknown config key %q (known: %s)", args[0], strings.Join(config.KnownKeys(), ", "))
 			}
+			if err := config.ValidateValue(args[0], args[1]); err != nil {
+				return err
+			}
 			if err := app.Cfg.Set(args[0], args[1]); err != nil {
 				return err
 			}
