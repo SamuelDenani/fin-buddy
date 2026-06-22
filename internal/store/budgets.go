@@ -1,6 +1,8 @@
 package store
 
 import (
+	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/SamuelDenani/fin-buddy/internal/model"
@@ -60,4 +62,24 @@ func (s *Store) DeleteBudget(categoryID int64, month string) error {
 		return fmt.Errorf("no budget for that category/month: %w", ErrNotFound)
 	}
 	return nil
+}
+
+// CategoryBudgetActual returns the budget and actual expense spend for one
+// category in a month (YYYY-MM). ok is false when no budget is set.
+func (s *Store) CategoryBudgetActual(categoryID int64, month string) (budget, actual money.Money, ok bool, err error) {
+	var b, a int64
+	row := s.DB.QueryRow(
+		`SELECT b.amount,
+		   COALESCE((SELECT SUM(t.amount) FROM transactions t
+		             WHERE t.category_id = b.category_id AND t.type = 'expense'
+		               AND t.date LIKE ? || '-%'), 0)
+		 FROM budgets b WHERE b.category_id = ? AND b.month = ?`,
+		month, categoryID, month)
+	switch err = row.Scan(&b, &a); {
+	case errors.Is(err, sql.ErrNoRows):
+		return 0, 0, false, nil
+	case err != nil:
+		return 0, 0, false, fmt.Errorf("category budget actual: %w", err)
+	}
+	return money.Money(b), money.Money(a), true, nil
 }
