@@ -346,7 +346,33 @@ func appendBurndown(out []Insight, md MonthData) []Insight {
 
 	return append(out, Insight{Kind: "burndown", Severity: sev, Title: "Budget burn rate", Message: msg})
 }
-func appendCommitted(out []Insight, md MonthData) []Insight { return out }
+func appendCommitted(out []Insight, md MonthData) []Insight {
+	if md.Expense == 0 {
+		return out
+	}
+	committedPct := int(int64(md.Committed) * 100 / int64(md.Expense))
+	discretionary := md.Expense - md.Committed
+	discPct := 100 - committedPct
+
+	var sev Severity
+	var msg string
+	switch {
+	case committedPct > 70:
+		sev = SevBad
+		msg = fmt.Sprintf("%d%% of your spending this month is locked in — recurring bills and installments. Only %s was discretionary.",
+			committedPct, discretionary)
+	case committedPct < 30:
+		sev = SevGood
+		msg = fmt.Sprintf("Only %d%% of spending is committed obligations. %s was fully discretionary this month.",
+			committedPct, discretionary)
+	default:
+		sev = SevNeutral
+		msg = fmt.Sprintf("%d%% of spending this month is committed (recurring + installments), %d%% discretionary.",
+			committedPct, discPct)
+	}
+
+	return append(out, Insight{Kind: "committed", Severity: sev, Title: "Committed vs discretionary", Message: msg})
+}
 func appendTop(out []Insight, md MonthData) []Insight       { return out }
 func appendAnomaly(out []Insight, md MonthData) []Insight   { return out }
 func appendSavings(out []Insight, md MonthData) []Insight   { return out }

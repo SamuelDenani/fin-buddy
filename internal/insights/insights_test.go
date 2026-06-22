@@ -308,3 +308,74 @@ func TestBurndownInsight(t *testing.T) {
 		}
 	})
 }
+
+func TestCommittedInsight(t *testing.T) {
+	cases := []struct {
+		name      string
+		committed money.Money
+		expense   money.Money
+		wantSev   Severity
+		wantMsg   string
+	}{
+		{
+			name:      "bad: 75% committed",
+			committed: 75000,
+			expense:   100000,
+			wantSev:   SevBad,
+			wantMsg:   "75% of your spending this month is locked in — recurring bills and installments. Only R$ 250,00 was discretionary.",
+		},
+		{
+			name:      "good: 20% committed",
+			committed: 20000,
+			expense:   100000,
+			wantSev:   SevGood,
+			wantMsg:   "Only 20% of spending is committed obligations. R$ 800,00 was fully discretionary this month.",
+		},
+		{
+			name:      "neutral: 45% committed",
+			committed: 45000,
+			expense:   100000,
+			wantSev:   SevNeutral,
+			wantMsg:   "45% of spending this month is committed (recurring + installments), 55% discretionary.",
+		},
+		{
+			name:      "no insight when expense is zero",
+			committed: 0,
+			expense:   0,
+			wantSev:   -1, // sentinel: no insight expected
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			md := MonthData{
+				Month: "2026-06", Today: "2026-06-30", DaysInMonth: 30,
+				Expense:   tc.expense,
+				Committed: tc.committed,
+			}
+			ins := Compute(md)
+			var got *Insight
+			for i := range ins {
+				if ins[i].Kind == "committed" {
+					got = &ins[i]
+					break
+				}
+			}
+			if tc.wantSev == -1 {
+				if got != nil {
+					t.Errorf("expected no committed insight, got %+v", got)
+				}
+				return
+			}
+			if got == nil {
+				t.Fatal("no committed insight returned")
+			}
+			if got.Severity != tc.wantSev {
+				t.Errorf("severity = %d, want %d", got.Severity, tc.wantSev)
+			}
+			if got.Message != tc.wantMsg {
+				t.Errorf("message:\n got  %q\nwant %q", got.Message, tc.wantMsg)
+			}
+		})
+	}
+}
