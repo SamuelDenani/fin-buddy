@@ -38,10 +38,3 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m Model) View() string {
 	return "" // filled in Task 5–8
 }
-
-// loadDataCmd is a placeholder command that loads data for the month.
-func loadDataCmd(st *store.Store, month, today string) tea.Cmd {
-	return func() tea.Msg {
-		return nil
-	}
-}
