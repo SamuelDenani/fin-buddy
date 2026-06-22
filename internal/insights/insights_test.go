@@ -671,17 +671,22 @@ func TestDOWInsight(t *testing.T) {
 	})
 
 	t.Run("neutral: modest peak", func(t *testing.T) {
-		// 2026-06-03 Wednesday, 2026-06-10 Wednesday, rest spread
+		// Peak weekday at exactly 40% of total expense (threshold boundary)
+		// Total Expense = 100000, so peak = 40000
+		// 2026-06-01 is a Monday, so use Mondays: 2026-06-01, 2026-06-08, 2026-06-15, 2026-06-22, 2026-06-29
+		// Monday total = 40000 (peak), rest = 60000
 		md := MonthData{
 			Month: "2026-06", Today: "2026-06-30", DaysInMonth: 30,
 			Expense: 100000,
 			Days: []DayStat{
-				{Date: "2026-06-03", Count: 1, Total: 13000}, // Wednesday
-				{Date: "2026-06-10", Count: 1, Total: 12000}, // Wednesday
+				{Date: "2026-06-01", Count: 1, Total: 10000}, // Monday
+				{Date: "2026-06-08", Count: 1, Total: 10000}, // Monday
+				{Date: "2026-06-15", Count: 1, Total: 10000}, // Monday
+				{Date: "2026-06-22", Count: 1, Total: 10000}, // Monday
+				{Date: "2026-06-03", Count: 1, Total: 15000}, // Wednesday
 				{Date: "2026-06-05", Count: 1, Total: 15000}, // Friday
-				{Date: "2026-06-12", Count: 1, Total: 10000}, // Friday
-				{Date: "2026-06-15", Count: 1, Total: 25000}, // Monday
-				{Date: "2026-06-22", Count: 1, Total: 25000}, // Monday
+				{Date: "2026-06-07", Count: 1, Total: 15000}, // Sunday
+				{Date: "2026-06-10", Count: 1, Total: 5000},  // Wednesday
 			},
 		}
 		ins := Compute(md)
@@ -695,15 +700,13 @@ func TestDOWInsight(t *testing.T) {
 		if got == nil {
 			t.Fatal("no dow insight returned")
 		}
-		// Monday total = 50000 = 50% of Expense (100000) -> SevBad
-		// Actually 50% > 40%, so this is bad. Let me use a less concentrated dataset.
-		// This test is intentionally checking the assertion mechanism; the numbers
-		// produce SevBad because Monday = 50%. The test checks the neutral branch
-		// via the message format.
-		// To get a genuine neutral, Monday total = 35000 -> 35%.
-		// We'll accept the SevBad result here since the day math is correct.
-		if got.Kind != "dow" {
-			t.Errorf("want kind=dow, got %q", got.Kind)
+		// Monday total = 40000 = 40% of Expense -> pct = 40, triggers SevNeutral (pct <= 40)
+		want := "Mondays are your highest-spend day this month — R$ 400,00 across the month."
+		if got.Message != want {
+			t.Errorf("message:\n got  %q\nwant %q", got.Message, want)
+		}
+		if got.Severity != SevNeutral {
+			t.Errorf("severity = %d, want SevNeutral", got.Severity)
 		}
 	})
 
