@@ -575,3 +575,62 @@ func TestSavingsInsight(t *testing.T) {
 		})
 	}
 }
+
+func TestUpcomingInsight(t *testing.T) {
+	cases := []struct {
+		name       string
+		upcoming30 money.Money
+		expense    money.Money
+		wantSev    Severity
+		wantMsg    string
+	}{
+		{
+			name:       "bad: upcoming > 50% of month spend",
+			upcoming30: 60000,
+			expense:    100000,
+			wantSev:    SevBad,
+			wantMsg:    "R$ 600,00 in recurring bills and installments lands in the next 30 days — that's 60% of this month's total spending. Make sure it's covered.",
+		},
+		{
+			name:       "good: nothing upcoming",
+			upcoming30: 0,
+			expense:    100000,
+			wantSev:    SevGood,
+			wantMsg:    "Nothing committed in the next 30 days. Clean slate.",
+		},
+		{
+			name:       "neutral",
+			upcoming30: 30000,
+			expense:    100000,
+			wantSev:    SevNeutral,
+			wantMsg:    "R$ 300,00 in recurring and installment obligations due in the next 30 days.",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			md := MonthData{
+				Month: "2026-06", Today: "2026-06-30", DaysInMonth: 30,
+				Expense:    tc.expense,
+				Upcoming30: tc.upcoming30,
+			}
+			ins := Compute(md)
+			var got *Insight
+			for i := range ins {
+				if ins[i].Kind == "upcoming" {
+					got = &ins[i]
+					break
+				}
+			}
+			if got == nil {
+				t.Fatal("no upcoming insight returned")
+			}
+			if got.Severity != tc.wantSev {
+				t.Errorf("severity = %d, want %d", got.Severity, tc.wantSev)
+			}
+			if got.Message != tc.wantMsg {
+				t.Errorf("message:\n got  %q\nwant %q", got.Message, tc.wantMsg)
+			}
+		})
+	}
+}

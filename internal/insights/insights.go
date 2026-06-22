@@ -449,7 +449,30 @@ func appendSavings(out []Insight, md MonthData) []Insight {
 
 	return append(out, Insight{Kind: "savings", Severity: sev, Title: "Cashflow", Message: msg})
 }
-func appendUpcoming(out []Insight, md MonthData) []Insight { return out }
+func appendUpcoming(out []Insight, md MonthData) []Insight {
+	if md.Upcoming30 == 0 {
+		return append(out, Insight{
+			Kind:     "upcoming",
+			Severity: SevGood,
+			Title:    "Upcoming commitments",
+			Message:  "Nothing committed in the next 30 days. Clean slate.",
+		})
+	}
+
+	var sev Severity
+	var msg string
+	if md.Expense > 0 && int64(md.Upcoming30)*100/int64(md.Expense) > 50 {
+		pct := int(int64(md.Upcoming30) * 100 / int64(md.Expense))
+		sev = SevBad
+		msg = fmt.Sprintf("%s in recurring bills and installments lands in the next 30 days — that's %d%% of this month's total spending. Make sure it's covered.",
+			md.Upcoming30, pct)
+	} else {
+		sev = SevNeutral
+		msg = fmt.Sprintf("%s in recurring and installment obligations due in the next 30 days.", md.Upcoming30)
+	}
+
+	return append(out, Insight{Kind: "upcoming", Severity: sev, Title: "Upcoming commitments", Message: msg})
+}
 func appendDOW(out []Insight, md MonthData) []Insight      { return out }
 func appendStreak(out []Insight, md MonthData) []Insight   { return out }
 
