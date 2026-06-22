@@ -156,10 +156,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if m.aiStatus == aiFetching {
 					return m, nil
 				}
-				m.aiStatus = aiFetching
-				if m.data != nil {
-					return m, fetchAICmd(m.opts.AIFetch, *m.data, m.computed, m.month)
+				if m.data == nil {
+					return m, nil
 				}
+				m.aiStatus = aiFetching
+				return m, fetchAICmd(m.opts.AIFetch, *m.data, m.computed, m.month)
 			}
 			return m, nil
 		}

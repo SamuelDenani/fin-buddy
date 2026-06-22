@@ -3,7 +3,6 @@ package audit
 import (
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/SamuelDenani/fin-buddy/internal/insights"
 	"github.com/SamuelDenani/fin-buddy/internal/store"
@@ -161,5 +160,35 @@ func TestEffectiveToday(t *testing.T) {
 			t.Errorf("effectiveToday(%q, %q) = %q, want %q", c.month, c.today, got, c.want)
 		}
 	}
-	_ = time.Now() // keep import
+}
+
+func TestAIKeyBeforeDataLoaded(t *testing.T) {
+	st, err := store.OpenAt(filepath.Join(t.TempDir(), "fin.db"))
+	if err != nil {
+		t.Fatalf("OpenAt: %v", err)
+	}
+	t.Cleanup(func() { st.Close() })
+
+	// Create model on Insights tab with data not yet loaded (m.data == nil).
+	m := New(st, "2026-06", "2026-06-21", Options{
+		AIFetch: func(md insights.MonthData, ins []insights.Insight) (string, error) {
+			return "test", nil
+		},
+	})
+	m.activeTab = tabInsights
+	m.data = nil // explicitly ensure data is not loaded
+
+	// Send 'a' key (AIFetch).
+	next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
+	nextModel := next.(Model)
+
+	// Assert: aiStatus should NOT be aiFetching; it should remain idle (zero).
+	if nextModel.aiStatus != aiIdle {
+		t.Errorf("after 'a' with data==nil: aiStatus = %v, want aiIdle", nextModel.aiStatus)
+	}
+
+	// Assert: no command issued.
+	if cmd != nil {
+		t.Errorf("after 'a' with data==nil: cmd = %v, want nil", cmd)
+	}
 }
