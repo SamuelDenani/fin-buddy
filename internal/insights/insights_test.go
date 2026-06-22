@@ -149,3 +149,50 @@ func TestPaceInsight(t *testing.T) {
 		})
 	}
 }
+
+func TestMoversInsight(t *testing.T) {
+	t.Run("bad increase + good decrease", func(t *testing.T) {
+		md := MonthData{
+			Month: "2026-06", Today: "2026-06-30", DaysInMonth: 30,
+			Categories: []CatAmount{
+				{Name: "Food", Amount: 29000},
+				{Name: "Transport", Amount: 7000},
+			},
+			Prior: []CatAmount{
+				{Name: "Food", Amount: 20000},
+				{Name: "Transport", Amount: 10000},
+			},
+		}
+		ins := Compute(md)
+		var movers []Insight
+		for _, i := range ins {
+			if i.Kind == "movers" {
+				movers = append(movers, i)
+			}
+		}
+		if len(movers) != 2 {
+			t.Fatalf("want 2 movers insights, got %d", len(movers))
+		}
+		wantBad := "Food is up 45% from last month — from R$ 200,00 to R$ 290,00. That's the sharpest rise this month."
+		if movers[0].Severity != SevBad || movers[0].Message != wantBad {
+			t.Errorf("bad mover:\n got  sev=%d %q\nwant sev=%d %q", movers[0].Severity, movers[0].Message, SevBad, wantBad)
+		}
+		wantGood := "Transport dropped 30% from last month — from R$ 100,00 to R$ 70,00. The biggest improvement."
+		if movers[1].Severity != SevGood || movers[1].Message != wantGood {
+			t.Errorf("good mover:\n got  sev=%d %q\nwant sev=%d %q", movers[1].Severity, movers[1].Message, SevGood, wantGood)
+		}
+	})
+
+	t.Run("no movers when no prior data", func(t *testing.T) {
+		md := MonthData{
+			Month: "2026-06", Today: "2026-06-30", DaysInMonth: 30,
+			Categories: []CatAmount{{Name: "Food", Amount: 29000}},
+			Prior:      nil,
+		}
+		for _, i := range Compute(md) {
+			if i.Kind == "movers" {
+				t.Errorf("expected no movers insight, got %+v", i)
+			}
+		}
+	})
+}

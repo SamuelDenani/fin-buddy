@@ -231,7 +231,66 @@ func appendPace(out []Insight, md MonthData) []Insight {
 		Message:  msg,
 	})
 }
-func appendMovers(out []Insight, md MonthData) []Insight    { return out }
+func appendMovers(out []Insight, md MonthData) []Insight {
+	priorM := catMap(md.Prior)
+	type swing struct {
+		name    string
+		current money.Money
+		prior   money.Money
+		pct     int // positive = increase
+	}
+	var swings []swing
+	for _, c := range md.Categories {
+		p, ok := priorM[c.Name]
+		if !ok || p == 0 {
+			continue
+		}
+		pct := int((int64(c.Amount) - int64(p)) * 100 / int64(p))
+		swings = append(swings, swing{c.Name, c.Amount, p, pct})
+	}
+	if len(swings) < 2 {
+		return out
+	}
+
+	// Find biggest increase and biggest decrease.
+	biggestInc := swings[0]
+	biggestDec := swings[0]
+	for _, sw := range swings[1:] {
+		if sw.pct > biggestInc.pct {
+			biggestInc = sw
+		}
+		if sw.pct < biggestDec.pct {
+			biggestDec = sw
+		}
+	}
+
+	// Emit increase insight.
+	if biggestInc.pct > 0 {
+		absPct := biggestInc.pct
+		var sev Severity
+		var msg string
+		if absPct > 20 {
+			sev = SevBad
+			msg = fmt.Sprintf("%s is up %d%% from last month — from %s to %s. That's the sharpest rise this month.",
+				biggestInc.name, absPct, biggestInc.prior, biggestInc.current)
+		} else {
+			sev = SevNeutral
+			msg = fmt.Sprintf("%s is up %d%% from last month — from %s to %s.",
+				biggestInc.name, absPct, biggestInc.prior, biggestInc.current)
+		}
+		out = append(out, Insight{Kind: "movers", Severity: sev, Title: "Month-over-month movers", Message: msg})
+	}
+
+	// Emit decrease insight only when it is a different category and > 20% drop.
+	if biggestDec.name != biggestInc.name && biggestDec.pct < -20 {
+		absPct := -biggestDec.pct
+		msg := fmt.Sprintf("%s dropped %d%% from last month — from %s to %s. The biggest improvement.",
+			biggestDec.name, absPct, biggestDec.prior, biggestDec.current)
+		out = append(out, Insight{Kind: "movers", Severity: SevGood, Title: "Month-over-month movers", Message: msg})
+	}
+
+	return out
+}
 func appendBurndown(out []Insight, md MonthData) []Insight  { return out }
 func appendCommitted(out []Insight, md MonthData) []Insight { return out }
 func appendTop(out []Insight, md MonthData) []Insight       { return out }
