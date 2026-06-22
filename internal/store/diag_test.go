@@ -103,3 +103,59 @@ func TestDailyActivity(t *testing.T) {
 		t.Errorf("want empty slice, got %+v", empty)
 	}
 }
+
+func TestCommittedExpense(t *testing.T) {
+	s := newTestStore(t)
+	food, _ := s.CreateCategory(model.Category{Name: "Food"})
+	mID, _ := s.CreatePaymentMethod(model.PaymentMethod{Name: "Card", Kind: model.KindCredit, Active: true})
+
+	// Create an installment parent.
+	var instID int64
+	err := s.DB.QueryRow(
+		`INSERT INTO installments(total, n_parcels, category_id, method_id, title, start_date, created_at)
+		 VALUES(?,?,?,?,?,?,?) RETURNING id`,
+		60000, 3, food, mID, "Laptop", "2026-06-01", 1).Scan(&instID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Create a recurring rule.
+	var recID int64
+	err = s.DB.QueryRow(
+		`INSERT INTO recurring(type, amount, category_id, title, frequency, start_date, created_at)
+		 VALUES(?,?,?,?,?,?,?) RETURNING id`,
+		"expense", 15000, food, "Gym", "monthly", "2026-01-01", 1).Scan(&recID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mk := func(amt int64, date string, instID, recID *int64) {
+		_, err := s.DB.Exec(
+			`INSERT INTO transactions(type, amount, category_id, title, date, installment_id, recurring_id, created_at)
+			 VALUES('expense',?,?,'x',?,?,?,1)`,
+			amt, food, date, instID, recID)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	mk(20000, "2026-06-05", &instID, nil)    // installment parcel
+	mk(15000, "2026-06-15", nil, &recID)     // recurring
+	mk(5000, "2026-06-20", nil, nil)          // plain expense (discretionary)
+	mk(20000, "2026-07-05", &instID, nil)    // next month: outside range
+
+	got, err := s.CommittedExpense("2026-06-01", "2026-06-30")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != 35000 {
+		t.Errorf("want 35000 cents (R$350,00), got %d (%s)", int64(got), got)
+	}
+
+	// Empty range returns 0, not an error.
+	zero, err := s.CommittedExpense("2025-01-01", "2025-01-31")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if zero != 0 {
+		t.Errorf("want 0, got %d", int64(zero))
+	}
+}

@@ -148,3 +148,22 @@ func (s *Store) DailyActivity(from, to string) ([]DayStat, error) {
 	}
 	return out, rows.Err()
 }
+
+// CommittedExpense sums expense transactions in [from, to] that are tied to an
+// installment or a recurring rule (installment_id IS NOT NULL OR recurring_id
+// IS NOT NULL). Used for both committed-this-month and upcoming-30d (call with
+// the appropriate window).
+func (s *Store) CommittedExpense(from, to string) (money.Money, error) {
+	var sum int64
+	err := s.DB.QueryRow(
+		`SELECT COALESCE(SUM(amount), 0)
+		 FROM transactions
+		 WHERE type = 'expense'
+		   AND date >= ? AND date <= ?
+		   AND (installment_id IS NOT NULL OR recurring_id IS NOT NULL)`,
+		from, to).Scan(&sum)
+	if err != nil {
+		return 0, fmt.Errorf("committed expense: %w", err)
+	}
+	return money.Money(sum), nil
+}
