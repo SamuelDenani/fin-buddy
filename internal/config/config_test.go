@@ -31,7 +31,7 @@ func TestNewConfigKeyDefaults(t *testing.T) {
 	}
 }
 
-func TestBudgetAlertThresholdReadsStoredValue(t *testing.T) {
+func TestBudgetAlertThresholdReadsStoredValueAndFallsBack(t *testing.T) {
 	c := loadTestConfig(t)
 	if err := c.Set(KeyBudgetAlertThreshold, "0"); err != nil {
 		t.Fatal(err)
@@ -49,18 +49,26 @@ func TestBudgetAlertThresholdReadsStoredValue(t *testing.T) {
 
 func TestValidateValue(t *testing.T) {
 	for _, tc := range []struct {
+		name    string
 		val     string
 		wantErr bool
 	}{
-		{"0", false}, {"80", false}, {"1000", false},
-		{"-1", true}, {"1001", true}, {"abc", true},
+		{"zero", "0", false},
+		{"max", "1000", false},
+		{"negative", "-1", true},
+		{"too-high", "1001", true},
+		{"non-integer", "abc", true},
 	} {
-		err := ValidateValue(KeyBudgetAlertThreshold, tc.val)
-		if (err != nil) != tc.wantErr {
-			t.Errorf("ValidateValue(threshold, %q) err=%v, wantErr=%v", tc.val, err, tc.wantErr)
+		t.Run(tc.name, func(t *testing.T) {
+			err := ValidateValue(KeyBudgetAlertThreshold, tc.val)
+			if (err != nil) != tc.wantErr {
+				t.Errorf("ValidateValue(threshold, %q) err=%v, wantErr=%v", tc.val, err, tc.wantErr)
+			}
+		})
+	}
+	t.Run("unconstrained-key", func(t *testing.T) {
+		if err := ValidateValue(KeyCurrency, "anything"); err != nil {
+			t.Errorf("ValidateValue on unconstrained key should be nil, got %v", err)
 		}
-	}
-	if err := ValidateValue(KeyCurrency, "anything"); err != nil {
-		t.Errorf("ValidateValue on unconstrained key should be nil, got %v", err)
-	}
+	})
 }

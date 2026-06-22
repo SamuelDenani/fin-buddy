@@ -14,6 +14,8 @@ func BudgetAlert(category, month string, budget, actual money.Money, thresholdPc
 	if thresholdPct <= 0 || budget <= 0 {
 		return nil
 	}
+	// pct floors via integer division: the alert fires once floored spend% reaches
+	// the threshold, matching the spec's "reached thresholdPct" trigger.
 	pct := int(int64(actual) * 100 / int64(budget))
 	if pct < thresholdPct {
 		return nil

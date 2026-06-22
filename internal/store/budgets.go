@@ -75,6 +75,8 @@ func (s *Store) CategoryBudgetActual(categoryID int64, month string) (budget, ac
 		               AND t.date LIKE ? || '-%'), 0)
 		 FROM budgets b WHERE b.category_id = ? AND b.month = ?`,
 		month, categoryID, month)
+	// The subquery's t.category_id = b.category_id correlates to the single budget
+	// row pinned by the outer WHERE b.category_id = ? AND b.month = ?
 	switch err = row.Scan(&b, &a); {
 	case errors.Is(err, sql.ErrNoRows):
 		return 0, 0, false, nil
