@@ -502,3 +502,76 @@ func TestAnomalyInsight(t *testing.T) {
 		}
 	})
 }
+
+func TestSavingsInsight(t *testing.T) {
+	cases := []struct {
+		name    string
+		income  money.Money
+		expense money.Money
+		wantSev Severity
+		wantMsg string
+	}{
+		{
+			name:    "net negative",
+			income:  300000,
+			expense: 350000,
+			wantSev: SevBad,
+			wantMsg: "You spent R$ 500,00 more than you earned this month. That's not sustainable.",
+		},
+		{
+			name:    "saving less than 10%",
+			income:  300000,
+			expense: 285000,
+			wantSev: SevBad,
+			wantMsg: "Saved 5% of income this month — R$ 150,00 out of R$ 3.000,00. That's a thin margin.",
+		},
+		{
+			name:    "good savings",
+			income:  300000,
+			expense: 210000,
+			wantSev: SevGood,
+			wantMsg: "Saved 30% of income this month — R$ 900,00 kept out of R$ 3.000,00. That's real — keep it.",
+		},
+		{
+			name:    "neutral savings",
+			income:  300000,
+			expense: 255000,
+			wantSev: SevNeutral,
+			wantMsg: "Saved 15% of income this month — R$ 450,00 out of R$ 3.000,00.",
+		},
+		{
+			name:    "no income",
+			income:  0,
+			expense: 50000,
+			wantSev: SevNeutral,
+			wantMsg: "No income recorded this month.",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			md := MonthData{
+				Month: "2026-06", Today: "2026-06-30", DaysInMonth: 30,
+				Income:  tc.income,
+				Expense: tc.expense,
+			}
+			ins := Compute(md)
+			var got *Insight
+			for i := range ins {
+				if ins[i].Kind == "savings" {
+					got = &ins[i]
+					break
+				}
+			}
+			if got == nil {
+				t.Fatal("no savings insight returned")
+			}
+			if got.Severity != tc.wantSev {
+				t.Errorf("severity = %d, want %d", got.Severity, tc.wantSev)
+			}
+			if got.Message != tc.wantMsg {
+				t.Errorf("message:\n got  %q\nwant %q", got.Message, tc.wantMsg)
+			}
+		})
+	}
+}

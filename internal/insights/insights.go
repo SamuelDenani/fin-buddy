@@ -399,7 +399,7 @@ func appendAnomaly(out []Insight, md MonthData) []Insight {
 			continue
 		}
 		// excess pct = (current - avg) * 100 / avg
-		excess := int((int64(c.Amount)-int64(avg))*100 / int64(avg))
+		excess := int((int64(c.Amount) - int64(avg)) * 100 / int64(avg))
 		if excess > 50 && excess > worst.excess {
 			worst = flag{c.Name, c.Amount, avg, excess}
 		}
@@ -411,10 +411,47 @@ func appendAnomaly(out []Insight, md MonthData) []Insight {
 		worst.name, worst.excess, worst.current, worst.avg)
 	return append(out, Insight{Kind: "anomaly", Severity: SevBad, Title: "Anomaly flag", Message: msg})
 }
-func appendSavings(out []Insight, md MonthData) []Insight   { return out }
-func appendUpcoming(out []Insight, md MonthData) []Insight  { return out }
-func appendDOW(out []Insight, md MonthData) []Insight       { return out }
-func appendStreak(out []Insight, md MonthData) []Insight    { return out }
+func appendSavings(out []Insight, md MonthData) []Insight {
+	if md.Income == 0 {
+		return append(out, Insight{
+			Kind:     "savings",
+			Severity: SevNeutral,
+			Title:    "Cashflow",
+			Message:  "No income recorded this month.",
+		})
+	}
+	net := md.Income - md.Expense
+	savingsPct := int(int64(net) * 100 / int64(md.Income))
+
+	var sev Severity
+	var msg string
+	switch {
+	case net < 0:
+		sev = SevBad
+		over := md.Expense - md.Income
+		msg = fmt.Sprintf("You spent %s more than you earned this month. That's not sustainable.", over)
+	case savingsPct < 10:
+		sev = SevBad
+		saved := net
+		msg = fmt.Sprintf("Saved %d%% of income this month — %s out of %s. That's a thin margin.",
+			savingsPct, saved, md.Income)
+	case savingsPct >= 20:
+		sev = SevGood
+		saved := net
+		msg = fmt.Sprintf("Saved %d%% of income this month — %s kept out of %s. That's real — keep it.",
+			savingsPct, saved, md.Income)
+	default:
+		sev = SevNeutral
+		saved := net
+		msg = fmt.Sprintf("Saved %d%% of income this month — %s out of %s.",
+			savingsPct, saved, md.Income)
+	}
+
+	return append(out, Insight{Kind: "savings", Severity: sev, Title: "Cashflow", Message: msg})
+}
+func appendUpcoming(out []Insight, md MonthData) []Insight { return out }
+func appendDOW(out []Insight, md MonthData) []Insight      { return out }
+func appendStreak(out []Insight, md MonthData) []Insight   { return out }
 
 // Ensure sort and strings are used (will be used in later tasks; reference here
 // avoids import churn).
