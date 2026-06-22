@@ -524,7 +524,77 @@ func appendDOW(out []Insight, md MonthData) []Insight {
 
 	return append(out, Insight{Kind: "dow", Severity: sev, Title: "Day-of-week patterns", Message: msg})
 }
-func appendStreak(out []Insight, md MonthData) []Insight   { return out }
+func appendStreak(out []Insight, md MonthData) []Insight {
+	elapsed := daysElapsed(md.Month, md.Today, md.DaysInMonth)
+	if elapsed == 0 {
+		return append(out, Insight{
+			Kind:     "streak",
+			Severity: SevNeutral,
+			Title:    "No-spend streaks",
+			Message:  "No spending recorded yet this month.",
+		})
+	}
+
+	// Build set of days with spending.
+	spendDays := make(map[string]bool, len(md.Days))
+	for _, d := range md.Days {
+		spendDays[d.Date] = true
+	}
+
+	// Walk days 1..elapsed to find longest streak.
+	longestStreak := 0
+	currentRun := 0
+	prefix := md.Month + "-"
+	for day := 1; day <= elapsed; day++ {
+		date := fmt.Sprintf("%s%02d", prefix, day)
+		if spendDays[date] {
+			if currentRun > longestStreak {
+				longestStreak = currentRun
+			}
+			currentRun = 0
+		} else {
+			currentRun++
+		}
+	}
+	// Handle final streak that extends to elapsed.
+	if currentRun > longestStreak {
+		longestStreak = currentRun
+	}
+
+	// Current streak: consecutive no-spend days ending on today.
+	currentStreak := 0
+	for day := elapsed; day >= 1; day-- {
+		date := fmt.Sprintf("%s%02d", prefix, day)
+		if spendDays[date] {
+			break
+		}
+		currentStreak++
+	}
+
+	var sev Severity
+	var msg string
+	switch {
+	case longestStreak >= 7 && currentStreak >= 3:
+		sev = SevGood
+		msg = fmt.Sprintf("Your longest no-spend streak this month is %d days, and you're currently on day %d. Keep it going.",
+			longestStreak, currentStreak)
+	case longestStreak >= 7:
+		sev = SevGood
+		msg = fmt.Sprintf("Your longest no-spend streak this month was %d days. Strong.", longestStreak)
+	case currentStreak >= 3:
+		sev = SevGood
+		msg = fmt.Sprintf("%d no-spend days in a row so far. Good discipline.", currentStreak)
+	default:
+		sev = SevNeutral
+		if longestStreak == 0 {
+			msg = "No no-spend days recorded this month."
+		} else {
+			msg = fmt.Sprintf("Longest no-spend run this month: %d days.", longestStreak)
+		}
+	}
+
+	return append(out, Insight{Kind: "streak", Severity: sev, Title: "No-spend streaks", Message: msg})
+}
 
 // Ensure sort and strings are used (will be used in later tasks; reference here
 // avoids import churn).

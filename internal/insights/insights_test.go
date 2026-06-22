@@ -728,3 +728,81 @@ func TestDOWInsight(t *testing.T) {
 		}
 	})
 }
+
+func TestStreakInsight(t *testing.T) {
+	// Helper: build Days from a list of dates that had spending.
+	mkDays := func(dates ...string) []DayStat {
+		var ds []DayStat
+		for _, d := range dates {
+			ds = append(ds, DayStat{Date: d, Count: 1, Total: 5000})
+		}
+		return ds
+	}
+
+	cases := []struct {
+		name    string
+		today   string
+		days    []DayStat // dates with spending
+		wantSev Severity
+		wantMsg string
+	}{
+		{
+			name:  "longest>=7 and currently active",
+			today: "2026-06-20",
+			// spent on 1,2,3 then 14,15; days 4-13 = 10 no-spend, current streak = days 16-20 = 5
+			days:    mkDays("2026-06-01", "2026-06-02", "2026-06-03", "2026-06-14", "2026-06-15"),
+			wantSev: SevGood,
+			wantMsg: "Your longest no-spend streak this month is 10 days, and you're currently on day 5. Keep it going.",
+		},
+		{
+			name:  "longest>=7 streak ended",
+			today: "2026-06-20",
+			// spent on 1,2,3 then 12,13,14; longest = 8 (days 4-11); current = 0 (spent on 14,15)
+			days:    mkDays("2026-06-01", "2026-06-02", "2026-06-03", "2026-06-12", "2026-06-13", "2026-06-14", "2026-06-15", "2026-06-20"),
+			wantSev: SevGood,
+			wantMsg: "Your longest no-spend streak this month was 8 days. Strong.",
+		},
+		{
+			name:  "current>=3 streak, longest<7",
+			today: "2026-06-06",
+			// spent on 1,2,3 then nothing on 4,5,6 -> current=3, longest=3
+			days:    mkDays("2026-06-01", "2026-06-02", "2026-06-03"),
+			wantSev: SevGood,
+			wantMsg: "3 no-spend days in a row so far. Good discipline.",
+		},
+		{
+			name:  "neutral short streak",
+			today: "2026-06-10",
+			// spent on 1,2,3,4,5,6,7,10 -> longest no-spend = 2 (8,9)
+			days:    mkDays("2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04", "2026-06-05", "2026-06-06", "2026-06-07", "2026-06-10"),
+			wantSev: SevNeutral,
+			wantMsg: "Longest no-spend run this month: 2 days.",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			md := MonthData{
+				Month: "2026-06", Today: tc.today, DaysInMonth: 30,
+				Days: tc.days,
+			}
+			ins := Compute(md)
+			var got *Insight
+			for i := range ins {
+				if ins[i].Kind == "streak" {
+					got = &ins[i]
+					break
+				}
+			}
+			if got == nil {
+				t.Fatal("no streak insight returned")
+			}
+			if got.Severity != tc.wantSev {
+				t.Errorf("severity = %d, want %d", got.Severity, tc.wantSev)
+			}
+			if got.Message != tc.wantMsg {
+				t.Errorf("message:\n got  %q\nwant %q", got.Message, tc.wantMsg)
+			}
+		})
+	}
+}
