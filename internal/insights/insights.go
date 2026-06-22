@@ -3,6 +3,7 @@ package insights
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -140,8 +141,10 @@ func daysElapsed(month, today string, daysInMonth int) int {
 	if today[:7] > month {
 		return daysInMonth
 	}
-	day := 0
-	fmt.Sscanf(today[8:], "%d", &day)
+	day, err := strconv.Atoi(today[8:10])
+	if err != nil {
+		return 0
+	}
 	if day > daysInMonth {
 		day = daysInMonth
 	}
@@ -159,7 +162,75 @@ func catMap(cats []CatAmount) map[string]money.Money {
 
 // ---- stub functions replaced task-by-task ----
 
-func appendPace(out []Insight, md MonthData) []Insight      { return out }
+func appendPace(out []Insight, md MonthData) []Insight {
+	elapsed := daysElapsed(md.Month, md.Today, md.DaysInMonth)
+
+	if elapsed == 0 || md.Expense == 0 {
+		return append(out, Insight{
+			Kind:     "pace",
+			Severity: SevNeutral,
+			Title:    "Spending pace",
+			Message:  "Month just started — no spending recorded yet.",
+		})
+	}
+
+	var priorTotal money.Money
+	for _, c := range md.Prior {
+		priorTotal += c.Amount
+	}
+
+	// projected = expense / elapsed * daysInMonth  (integer arithmetic)
+	projected := money.Money(int64(md.Expense) * int64(md.DaysInMonth) / int64(elapsed))
+
+	if priorTotal == 0 {
+		return append(out, Insight{
+			Kind:     "pace",
+			Severity: SevNeutral,
+			Title:    "Spending pace",
+			Message:  fmt.Sprintf("Spent %s so far this month (%d of %d days).", md.Expense, elapsed, md.DaysInMonth),
+		})
+	}
+
+	// pct change: positive = more than last month; round to nearest
+	diff := int64(projected) - int64(priorTotal)
+	prior := int64(priorTotal)
+	// Round by taking sign into account: add half divisor for positive, subtract for negative
+	var pctChange int
+	if diff >= 0 {
+		pctChange = int((diff*100 + prior/2) / prior)
+	} else {
+		pctChange = int((diff*100 - prior/2) / prior)
+	}
+	absPct := pctChange
+	if absPct < 0 {
+		absPct = -absPct
+	}
+
+	var sev Severity
+	var msg string
+	switch {
+	case pctChange > 10:
+		sev = SevBad
+		over := projected - priorTotal
+		msg = fmt.Sprintf("On track for %s this month — %d%% above last month. That's %s you didn't plan for.",
+			projected, pctChange, over)
+	case pctChange < -10:
+		sev = SevGood
+		msg = fmt.Sprintf("On track for %s this month, %d%% below last month. You're running lean.",
+			projected, absPct)
+	default:
+		sev = SevNeutral
+		msg = fmt.Sprintf("On track for %s this month, roughly the same as last month (%s).",
+			projected, priorTotal)
+	}
+
+	return append(out, Insight{
+		Kind:     "pace",
+		Severity: sev,
+		Title:    "Spending pace",
+		Message:  msg,
+	})
+}
 func appendMovers(out []Insight, md MonthData) []Insight    { return out }
 func appendBurndown(out []Insight, md MonthData) []Insight  { return out }
 func appendCommitted(out []Insight, md MonthData) []Insight { return out }

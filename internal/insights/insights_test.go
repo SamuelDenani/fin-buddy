@@ -56,3 +56,96 @@ func TestComputeReturnsSlice(t *testing.T) {
 		t.Error("Compute returned nil, want non-nil slice")
 	}
 }
+
+func TestDaysElapsedMalformed(t *testing.T) {
+	// Malformed Today should return 0 defensively.
+	got := daysElapsed("2026-06", "2026-06-XX", 30)
+	if got != 0 {
+		t.Errorf("malformed Today = %d, want 0", got)
+	}
+}
+
+func TestPaceInsight(t *testing.T) {
+	priorCats := []CatAmount{{Name: "Food", Amount: 80000}}
+
+	cases := []struct {
+		name     string
+		md       MonthData
+		wantKind string
+		wantSev  Severity
+		wantMsg  string
+	}{
+		{
+			name: "bad: on track to exceed last month by 18%",
+			md: MonthData{
+				Month: "2026-06", Today: "2026-06-15", DaysInMonth: 30,
+				Expense: 47000, Prior: priorCats,
+			},
+			wantKind: "pace",
+			wantSev:  SevBad,
+			wantMsg:  "On track for R$ 940,00 this month — 18% above last month. That's R$ 140,00 you didn't plan for.",
+		},
+		{
+			name: "good: on track 20% below last month",
+			md: MonthData{
+				Month: "2026-06", Today: "2026-06-15", DaysInMonth: 30,
+				Expense: 32000, Prior: priorCats,
+			},
+			wantKind: "pace",
+			wantSev:  SevGood,
+			wantMsg:  "On track for R$ 640,00 this month, 20% below last month. You're running lean.",
+		},
+		{
+			name: "neutral: within 10% of last month",
+			md: MonthData{
+				Month: "2026-06", Today: "2026-06-15", DaysInMonth: 30,
+				Expense: 40000, Prior: priorCats,
+			},
+			wantKind: "pace",
+			wantSev:  SevNeutral,
+			wantMsg:  "On track for R$ 800,00 this month, roughly the same as last month (R$ 800,00).",
+		},
+		{
+			name: "no prior history",
+			md: MonthData{
+				Month: "2026-06", Today: "2026-06-15", DaysInMonth: 30,
+				Expense: 47000, Prior: nil,
+			},
+			wantKind: "pace",
+			wantSev:  SevNeutral,
+			wantMsg:  "Spent R$ 470,00 so far this month (15 of 30 days).",
+		},
+		{
+			name: "month not started",
+			md: MonthData{
+				Month: "2026-06", Today: "2026-06-01", DaysInMonth: 30,
+				Expense: 0, Prior: priorCats,
+			},
+			wantKind: "pace",
+			wantSev:  SevNeutral,
+			wantMsg:  "Month just started — no spending recorded yet.",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ins := Compute(tc.md)
+			var got *Insight
+			for i := range ins {
+				if ins[i].Kind == "pace" {
+					got = &ins[i]
+					break
+				}
+			}
+			if got == nil {
+				t.Fatal("no pace insight returned")
+			}
+			if got.Severity != tc.wantSev {
+				t.Errorf("severity = %d, want %d", got.Severity, tc.wantSev)
+			}
+			if got.Message != tc.wantMsg {
+				t.Errorf("message:\n got  %q\nwant %q", got.Message, tc.wantMsg)
+			}
+		})
+	}
+}
