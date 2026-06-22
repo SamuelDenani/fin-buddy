@@ -76,12 +76,12 @@ func BuildMonthData(st *store.Store, month, today string) (insights.MonthData, e
 		return insights.MonthData{}, fmt.Errorf("BuildMonthData committed: %w", err)
 	}
 
-	// Upcoming 30 days from today.
-	upcoming30From := today
+	// Upcoming 30 days from today (exclusive lower bound).
 	upcoming30T, err := time.Parse("2006-01-02", today)
 	if err != nil {
 		return insights.MonthData{}, fmt.Errorf("BuildMonthData: invalid today %q: %w", today, err)
 	}
+	upcoming30From := upcoming30T.AddDate(0, 0, 1).Format("2006-01-02")
 	upcoming30To := upcoming30T.AddDate(0, 0, 30).Format("2006-01-02")
 	upcoming30, err := st.CommittedExpense(upcoming30From, upcoming30To)
 	if err != nil {

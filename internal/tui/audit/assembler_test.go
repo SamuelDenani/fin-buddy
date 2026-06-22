@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/SamuelDenani/fin-buddy/internal/model"
 	"github.com/SamuelDenani/fin-buddy/internal/money"
@@ -141,7 +140,6 @@ func TestBuildMonthData_TrailingAvg(t *testing.T) {
 	if md.TrailingAvg[0].Amount != money.Money(10000) {
 		t.Errorf("TrailingAvg[0].Amount = %v, want 10000", md.TrailingAvg[0].Amount)
 	}
-	_ = time.Now() // suppress time import warning
 }
 
 func TestBuildMonthData_TopSortedDescCapped(t *testing.T) {
@@ -179,5 +177,71 @@ func TestBuildMonthData_TopSortedDescCapped(t *testing.T) {
 	// Largest should be 8000.
 	if md.Top[0].Amount != money.Money(8000) {
 		t.Errorf("Top[0].Amount = %v, want 8000", md.Top[0].Amount)
+	}
+}
+
+func TestBuildMonthData_Upcoming30ExclusiveLowerBound(t *testing.T) {
+	st := newTestStore(t)
+	catID, err := st.CreateCategory(model.Category{Name: "Food"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	methodID, err := st.CreatePaymentMethod(model.PaymentMethod{Name: "Card", Kind: model.KindCredit, Active: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Create an installment with 2 parcels.
+	var instID int64
+	err = st.DB.QueryRow(
+		`INSERT INTO installments(total, n_parcels, category_id, method_id, title, start_date, created_at)
+		 VALUES(?,?,?,?,?,?,?) RETURNING id`,
+		20000, 2, catID, methodID, "Laptop", "2026-06-22", 1).Scan(&instID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Create a recurring rule for later use.
+	var recID int64
+	err = st.DB.QueryRow(
+		`INSERT INTO recurring(type, amount, category_id, title, frequency, start_date, created_at)
+		 VALUES(?,?,?,?,?,?,?) RETURNING id`,
+		"expense", 5000, catID, "Gym", "monthly", "2026-06-01", 1).Scan(&recID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Insert committed transaction on today (2026-06-22) - should NOT be in Upcoming30.
+	_, err = st.DB.Exec(
+		`INSERT INTO transactions(type, amount, category_id, title, date, installment_id, created_at)
+		 VALUES('expense',?,?,'Laptop payment 1',?,?,1)`,
+		10000, catID, "2026-06-22", instID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Insert committed transaction on today+10d (2026-07-02) - should be in Upcoming30.
+	_, err = st.DB.Exec(
+		`INSERT INTO transactions(type, amount, category_id, title, date, recurring_id, created_at)
+		 VALUES('expense',?,?,'Gym payment',?,?,1)`,
+		5000, catID, "2026-07-02", recID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	today := "2026-06-22"
+	md, err := BuildMonthData(st, "2026-06", today)
+	if err != nil {
+		t.Fatalf("BuildMonthData: %v", err)
+	}
+
+	// Committed should include the today transaction (current month window).
+	if md.Committed != money.Money(10000) {
+		t.Errorf("Committed = %v, want 10000", md.Committed)
+	}
+
+	// Upcoming30 should include only the future transaction (today+10d), NOT today's committed.
+	if md.Upcoming30 != money.Money(5000) {
+		t.Errorf("Upcoming30 = %v, want 5000 (future only, not today's committed)", md.Upcoming30)
 	}
 }
