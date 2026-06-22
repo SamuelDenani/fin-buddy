@@ -778,6 +778,14 @@ func TestStreakInsight(t *testing.T) {
 			wantSev: SevNeutral,
 			wantMsg: "Longest no-spend run this month: 2 days.",
 		},
+		{
+			name:  "all days have spending",
+			today: "2026-06-05",
+			// spent on all days 1-5 -> longestStreak = 0
+			days:    mkDays("2026-06-01", "2026-06-02", "2026-06-03", "2026-06-04", "2026-06-05"),
+			wantSev: SevNeutral,
+			wantMsg: "No no-spend days recorded this month.",
+		},
 	}
 
 	for _, tc := range cases {
