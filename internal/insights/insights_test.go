@@ -41,3 +41,18 @@ func TestBudgetAlert(t *testing.T) {
 		t.Errorf("unparseable month should fall back to raw string, got %v", got)
 	}
 }
+
+func TestComputeReturnsSlice(t *testing.T) {
+	md := MonthData{
+		Month:       "2026-06",
+		Today:       "2026-06-15",
+		DaysInMonth: 30,
+		Income:      500000,
+		Expense:     300000,
+	}
+	ins := Compute(md)
+	// With minimal data, Compute must return a non-nil slice (may be empty).
+	if ins == nil {
+		t.Error("Compute returned nil, want non-nil slice")
+	}
+}
