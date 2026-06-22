@@ -373,7 +373,17 @@ func appendCommitted(out []Insight, md MonthData) []Insight {
 
 	return append(out, Insight{Kind: "committed", Severity: sev, Title: "Committed vs discretionary", Message: msg})
 }
-func appendTop(out []Insight, md MonthData) []Insight       { return out }
+func appendTop(out []Insight, md MonthData) []Insight {
+	if len(md.Top) == 0 {
+		return out
+	}
+	var parts []string
+	for _, tx := range md.Top {
+		parts = append(parts, fmt.Sprintf("%s %s (%s)", tx.Title, tx.Amount, tx.Date))
+	}
+	msg := "Largest expenses: " + strings.Join(parts, ", ") + "."
+	return append(out, Insight{Kind: "top", Severity: SevNeutral, Title: "Top expenses", Message: msg})
+}
 func appendAnomaly(out []Insight, md MonthData) []Insight   { return out }
 func appendSavings(out []Insight, md MonthData) []Insight   { return out }
 func appendUpcoming(out []Insight, md MonthData) []Insight  { return out }

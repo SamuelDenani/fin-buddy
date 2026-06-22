@@ -379,3 +379,43 @@ func TestCommittedInsight(t *testing.T) {
 		})
 	}
 }
+
+func TestTopInsight(t *testing.T) {
+	t.Run("three entries", func(t *testing.T) {
+		md := MonthData{
+			Month: "2026-06", Today: "2026-06-30", DaysInMonth: 30,
+			Top: []TxBrief{
+				{Title: "Laptop", Amount: 120000, Date: "2026-06-03"},
+				{Title: "Dentist", Amount: 35000, Date: "2026-06-10"},
+				{Title: "Groceries", Amount: 28000, Date: "2026-06-18"},
+			},
+		}
+		ins := Compute(md)
+		var got *Insight
+		for i := range ins {
+			if ins[i].Kind == "top" {
+				got = &ins[i]
+				break
+			}
+		}
+		if got == nil {
+			t.Fatal("no top insight returned")
+		}
+		want := "Largest expenses: Laptop R$ 1.200,00 (2026-06-03), Dentist R$ 350,00 (2026-06-10), Groceries R$ 280,00 (2026-06-18)."
+		if got.Message != want {
+			t.Errorf("message:\n got  %q\nwant %q", got.Message, want)
+		}
+		if got.Severity != SevNeutral {
+			t.Errorf("severity = %d, want SevNeutral", got.Severity)
+		}
+	})
+
+	t.Run("no insight when empty", func(t *testing.T) {
+		md := MonthData{Month: "2026-06", Today: "2026-06-30", DaysInMonth: 30}
+		for _, i := range Compute(md) {
+			if i.Kind == "top" {
+				t.Errorf("expected no top insight, got %+v", i)
+			}
+		}
+	})
+}
