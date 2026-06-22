@@ -120,7 +120,7 @@ func monthName(month string) string {
 	return t.Format("January")
 }
 
-// dayName returns the abbreviated weekday name for a YYYY-MM-DD date.
+// dayName returns the weekday name for a YYYY-MM-DD date.
 func dayName(date string) string {
 	t, err := time.Parse("2006-01-02", date)
 	if err != nil {
@@ -473,7 +473,57 @@ func appendUpcoming(out []Insight, md MonthData) []Insight {
 
 	return append(out, Insight{Kind: "upcoming", Severity: sev, Title: "Upcoming commitments", Message: msg})
 }
-func appendDOW(out []Insight, md MonthData) []Insight      { return out }
+func appendDOW(out []Insight, md MonthData) []Insight {
+	if len(md.Days) == 0 {
+		return append(out, Insight{
+			Kind:     "dow",
+			Severity: SevNeutral,
+			Title:    "Day-of-week patterns",
+			Message:  "Not enough daily data to identify spending patterns.",
+		})
+	}
+
+	// Sum totals by weekday name.
+	dowTotal := make(map[string]money.Money)
+	for _, d := range md.Days {
+		dn := dayName(d.Date)
+		dowTotal[dn] += d.Total
+	}
+
+	// Find peak weekday.
+	var peakDay string
+	var peakTotal money.Money
+	for day, total := range dowTotal {
+		if total > peakTotal || (total == peakTotal && day < peakDay) {
+			peakDay = day
+			peakTotal = total
+		}
+	}
+
+	if peakTotal == 0 || md.Expense == 0 {
+		return append(out, Insight{
+			Kind:     "dow",
+			Severity: SevNeutral,
+			Title:    "Day-of-week patterns",
+			Message:  "Not enough daily data to identify spending patterns.",
+		})
+	}
+
+	pct := int(int64(peakTotal) * 100 / int64(md.Expense))
+	var sev Severity
+	var msg string
+	if pct > 40 {
+		sev = SevBad
+		msg = fmt.Sprintf("%d%% of spending this month landed on %ss (%s). That's a clear pattern.",
+			pct, peakDay, peakTotal)
+	} else {
+		sev = SevNeutral
+		msg = fmt.Sprintf("%ss are your highest-spend day this month — %s across the month.",
+			peakDay, peakTotal)
+	}
+
+	return append(out, Insight{Kind: "dow", Severity: sev, Title: "Day-of-week patterns", Message: msg})
+}
 func appendStreak(out []Insight, md MonthData) []Insight   { return out }
 
 // Ensure sort and strings are used (will be used in later tasks; reference here
