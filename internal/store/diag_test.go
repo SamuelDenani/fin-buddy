@@ -137,10 +137,10 @@ func TestCommittedExpense(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	mk(20000, "2026-06-05", &instID, nil)    // installment parcel
-	mk(15000, "2026-06-15", nil, &recID)     // recurring
-	mk(5000, "2026-06-20", nil, nil)          // plain expense (discretionary)
-	mk(20000, "2026-07-05", &instID, nil)    // next month: outside range
+	mk(20000, "2026-06-05", &instID, nil) // installment parcel
+	mk(15000, "2026-06-15", nil, &recID)  // recurring
+	mk(5000, "2026-06-20", nil, nil)      // plain expense (discretionary)
+	mk(20000, "2026-07-05", &instID, nil) // next month: outside range
 
 	got, err := s.CommittedExpense("2026-06-01", "2026-06-30")
 	if err != nil {
