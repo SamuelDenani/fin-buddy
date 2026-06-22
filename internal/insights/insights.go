@@ -291,7 +291,60 @@ func appendMovers(out []Insight, md MonthData) []Insight {
 
 	return out
 }
-func appendBurndown(out []Insight, md MonthData) []Insight  { return out }
+func appendBurndown(out []Insight, md MonthData) []Insight {
+	if len(md.Budgets) == 0 {
+		return out
+	}
+	elapsed := daysElapsed(md.Month, md.Today, md.DaysInMonth)
+	daysLeft := md.DaysInMonth - elapsed
+
+	// Pick the worst-off category (highest pctUsed).
+	worst := md.Budgets[0]
+	worstPct := int(int64(worst.Actual) * 100 / int64(worst.Budget))
+	for _, b := range md.Budgets[1:] {
+		if b.Budget <= 0 {
+			continue
+		}
+		pct := int(int64(b.Actual) * 100 / int64(b.Budget))
+		if pct > worstPct {
+			worst = b
+			worstPct = pct
+		}
+	}
+	if worst.Budget <= 0 {
+		return out
+	}
+
+	var sev Severity
+	var msg string
+
+	switch {
+	case worstPct >= 100:
+		sev = SevBad
+		over := worst.Actual - worst.Budget
+		msg = fmt.Sprintf("%s is over budget — %d%% used with %d days left. You've already spent %s past the limit.",
+			worst.Name, worstPct, daysLeft, over)
+	case worstPct >= 80 && daysLeft > 5:
+		sev = SevBad
+		remaining := worst.Budget - worst.Actual
+		var dailyLeft money.Money
+		if daysLeft > 0 {
+			dailyLeft = money.Money(int64(remaining) / int64(daysLeft))
+		}
+		msg = fmt.Sprintf("%s has burned %d%% of its budget and there are still %d days to go. You have %s/day left.",
+			worst.Name, worstPct, daysLeft, dailyLeft)
+	case worstPct < 50 && daysLeft > 0:
+		sev = SevGood
+		msg = fmt.Sprintf("%s is at %d%% of budget with %d days left. You have plenty of room.",
+			worst.Name, worstPct, daysLeft)
+	default:
+		sev = SevNeutral
+		msg = fmt.Sprintf("%s is at %d%% of budget with %d days left.",
+			worst.Name, worstPct, daysLeft)
+	}
+
+	return append(out, Insight{Kind: "burndown", Severity: sev, Title: "Budget burn rate", Message: msg})
+}
 func appendCommitted(out []Insight, md MonthData) []Insight { return out }
 func appendTop(out []Insight, md MonthData) []Insight       { return out }
 func appendAnomaly(out []Insight, md MonthData) []Insight   { return out }

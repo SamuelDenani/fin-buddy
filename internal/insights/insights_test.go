@@ -1,6 +1,7 @@
 package insights
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -195,4 +196,71 @@ func TestMoversInsight(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestBurndownInsight(t *testing.T) {
+	cases := []struct {
+		name    string
+		budgets []CatBudget
+		elapsed int // days elapsed in a 30-day month
+		wantSev Severity
+		wantMsg string
+	}{
+		{
+			name:    "over budget",
+			budgets: []CatBudget{{Name: "Food", Budget: 25000, Actual: 28000}},
+			elapsed: 20,
+			wantSev: SevBad,
+			wantMsg: "Food is over budget — 112% used with 10 days left. You've already spent R$ 30,00 past the limit.",
+		},
+		{
+			name:    "burning fast (>=80% with >5 days left)",
+			budgets: []CatBudget{{Name: "Food", Budget: 25000, Actual: 21000}},
+			elapsed: 15,
+			wantSev: SevBad,
+			wantMsg: "Food has burned 84% of its budget and there are still 15 days to go. You have R$ 2,66/day left.",
+		},
+		{
+			name:    "good (<50% used)",
+			budgets: []CatBudget{{Name: "Food", Budget: 25000, Actual: 8000}},
+			elapsed: 15,
+			wantSev: SevGood,
+			wantMsg: "Food is at 32% of budget with 15 days left. You have plenty of room.",
+		},
+		{
+			name:    "neutral",
+			budgets: []CatBudget{{Name: "Food", Budget: 25000, Actual: 16000}},
+			elapsed: 15,
+			wantSev: SevNeutral,
+			wantMsg: "Food is at 64% of budget with 15 days left.",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Construct a today string so daysElapsed returns tc.elapsed in a 30-day month.
+			today := fmt.Sprintf("2026-06-%02d", tc.elapsed)
+			md := MonthData{
+				Month: "2026-06", Today: today, DaysInMonth: 30,
+				Budgets: tc.budgets,
+			}
+			ins := Compute(md)
+			var got *Insight
+			for i := range ins {
+				if ins[i].Kind == "burndown" {
+					got = &ins[i]
+					break
+				}
+			}
+			if got == nil {
+				t.Fatal("no burndown insight returned")
+			}
+			if got.Severity != tc.wantSev {
+				t.Errorf("severity = %d, want %d", got.Severity, tc.wantSev)
+			}
+			if got.Message != tc.wantMsg {
+				t.Errorf("message:\n got  %q\nwant %q", got.Message, tc.wantMsg)
+			}
+		})
+	}
 }
