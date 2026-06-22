@@ -1,0 +1,165 @@
+package audit
+
+import (
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/SamuelDenani/fin-buddy/internal/insights"
+	"github.com/SamuelDenani/fin-buddy/internal/store"
+	tea "github.com/charmbracelet/bubbletea"
+)
+
+func seedModel(t *testing.T) Model {
+	t.Helper()
+	st, err := store.OpenAt(filepath.Join(t.TempDir(), "fin.db"))
+	if err != nil {
+		t.Fatalf("OpenAt: %v", err)
+	}
+	t.Cleanup(func() { st.Close() })
+	return New(st, "2026-06", "2026-06-21", Options{})
+}
+
+func update(m Model, msg tea.Msg) Model {
+	next, _ := m.Update(msg)
+	return next.(Model)
+}
+
+func TestTabSwitching(t *testing.T) {
+	m := seedModel(t)
+	if m.activeTab != tabHeatmap {
+		t.Fatalf("initial tab = %v, want tabHeatmap", m.activeTab)
+	}
+
+	m2 := update(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'2'}})
+	if m2.activeTab != tabTransactions {
+		t.Errorf("after '2': tab = %v, want tabTransactions", m2.activeTab)
+	}
+
+	m3 := update(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'5'}})
+	if m3.activeTab != tabInsights {
+		t.Errorf("after '5': tab = %v, want tabInsights", m3.activeTab)
+	}
+}
+
+func TestTabCycle(t *testing.T) {
+	m := seedModel(t)
+	// Tab forward through all 5 tabs and back to Heatmap.
+	for i := 0; i < int(tabCount); i++ {
+		m = update(m, tea.KeyMsg{Type: tea.KeyTab})
+	}
+	if m.activeTab != tabHeatmap {
+		t.Errorf("after full tab cycle: tab = %v, want tabHeatmap", m.activeTab)
+	}
+}
+
+func TestMonthNavPrev(t *testing.T) {
+	m := seedModel(t)
+	m2 := update(m, tea.KeyMsg{Type: tea.KeyLeft})
+	if m2.month != "2026-05" {
+		t.Errorf("after ←: month = %q, want 2026-05", m2.month)
+	}
+	if m2.data != nil {
+		t.Error("data should be cleared on month change")
+	}
+}
+
+func TestMonthNavNextCapped(t *testing.T) {
+	m := seedModel(t) // today = 2026-06-21; month = 2026-06 (current)
+	m2 := update(m, tea.KeyMsg{Type: tea.KeyRight})
+	// Cannot go past today's month.
+	if m2.month != "2026-06" {
+		t.Errorf("after → on current month: month = %q, want 2026-06 (no advance past today)", m2.month)
+	}
+}
+
+func TestMonthNavNextPastMonth(t *testing.T) {
+	st, err := store.OpenAt(filepath.Join(t.TempDir(), "fin.db"))
+	if err != nil {
+		t.Fatalf("OpenAt: %v", err)
+	}
+	t.Cleanup(func() { st.Close() })
+	m := New(st, "2026-04", "2026-06-21", Options{})
+	m2 := update(m, tea.KeyMsg{Type: tea.KeyRight})
+	if m2.month != "2026-05" {
+		t.Errorf("after → on past month: month = %q, want 2026-05", m2.month)
+	}
+}
+
+func TestHeatmapMetricToggle(t *testing.T) {
+	m := seedModel(t)
+	if m.heatMetric != metricCount {
+		t.Fatalf("initial metric = %v, want metricCount", m.heatMetric)
+	}
+	m2 := update(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
+	if m2.heatMetric != metricSpend {
+		t.Errorf("after 't' on heatmap: metric = %v, want metricSpend", m2.heatMetric)
+	}
+	// 't' on non-heatmap tab does nothing.
+	m3 := update(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'2'}}) // switch to transactions
+	m4 := update(m3, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
+	if m4.heatMetric != metricCount {
+		t.Errorf("'t' on non-heatmap tab changed metric to %v", m4.heatMetric)
+	}
+}
+
+func TestHelpToggle(t *testing.T) {
+	m := seedModel(t)
+	m2 := update(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+	if !m2.showHelp {
+		t.Error("showHelp should be true after '?'")
+	}
+	m3 := update(m2, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+	if m3.showHelp {
+		t.Error("showHelp should be false after second '?'")
+	}
+}
+
+func TestDataLoadedMsg_Accepted(t *testing.T) {
+	m := seedModel(t)
+	md := insights.MonthData{Month: "2026-06", Today: "2026-06-21", DaysInMonth: 30}
+	m2 := update(m, dataLoadedMsg{data: md, month: "2026-06"})
+	if m2.data == nil {
+		t.Error("data not set after dataLoadedMsg")
+	}
+}
+
+func TestDataLoadedMsg_Stale(t *testing.T) {
+	m := seedModel(t)
+	md := insights.MonthData{Month: "2026-05", Today: "2026-05-31", DaysInMonth: 31}
+	m2 := update(m, dataLoadedMsg{data: md, month: "2026-05"}) // stale: m.month = 2026-06
+	if m2.data != nil {
+		t.Error("stale dataLoadedMsg should not update data")
+	}
+}
+
+func TestEnterHeatmapDrillsToTransactions(t *testing.T) {
+	m := seedModel(t)
+	m.focusDay = focusedDay{date: "2026-06-10", inMonth: true}
+	// Seed data so buildTxTable has something to work with.
+	m.data = &insights.MonthData{Month: "2026-06", Today: "2026-06-21", DaysInMonth: 30}
+	m2 := update(m, tea.KeyMsg{Type: tea.KeyEnter})
+	if m2.activeTab != tabTransactions {
+		t.Errorf("after enter on heatmap day: tab = %v, want tabTransactions", m2.activeTab)
+	}
+	if m2.txDayFilter != "2026-06-10" {
+		t.Errorf("txDayFilter = %q, want 2026-06-10", m2.txDayFilter)
+	}
+}
+
+func TestEffectiveToday(t *testing.T) {
+	cases := []struct {
+		month, today, want string
+	}{
+		{"2026-06", "2026-06-21", "2026-06-21"},
+		{"2026-05", "2026-06-21", "2026-05-31"},
+		{"2026-02", "2026-06-21", "2026-02-28"},
+	}
+	for _, c := range cases {
+		got := effectiveToday(c.month, c.today)
+		if got != c.want {
+			t.Errorf("effectiveToday(%q, %q) = %q, want %q", c.month, c.today, got, c.want)
+		}
+	}
+	_ = time.Now() // keep import
+}
