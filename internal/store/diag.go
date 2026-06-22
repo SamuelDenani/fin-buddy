@@ -32,7 +32,7 @@ func (s *Store) CategoryTotals(from, to string, typ model.TxType) ([]CategoryTot
 		var ct CategoryTotal
 		var total int64
 		if err := rows.Scan(&ct.CategoryID, &ct.CategoryName, &total); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("category totals scan: %w", err)
 		}
 		ct.Total = money.Money(total)
 		out = append(out, ct)
@@ -53,7 +53,7 @@ func (s *Store) Cashflow(from, to string) (income, expense money.Money, err erro
 		var typ string
 		var sum int64
 		if err := rows.Scan(&typ, &sum); err != nil {
-			return 0, 0, err
+			return 0, 0, fmt.Errorf("cashflow scan: %w", err)
 		}
 		switch model.TxType(typ) {
 		case model.Income:
@@ -106,7 +106,7 @@ func (s *Store) BudgetVsActual(month string) ([]BudgetActual, error) {
 		var ba BudgetActual
 		var budget, actual int64
 		if err := rows.Scan(&ba.CategoryName, &budget, &actual); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("budget vs actual scan: %w", err)
 		}
 		ba.Budget = money.Money(budget)
 		ba.Actual = money.Money(actual)
@@ -141,7 +141,7 @@ func (s *Store) DailyActivity(from, to string) ([]DayStat, error) {
 		var ds DayStat
 		var total int64
 		if err := rows.Scan(&ds.Date, &ds.Count, &total); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("daily activity scan: %w", err)
 		}
 		ds.Total = money.Money(total)
 		out = append(out, ds)

@@ -2,7 +2,6 @@ package insights
 
 import (
 	"fmt"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -595,8 +594,3 @@ func appendStreak(out []Insight, md MonthData) []Insight {
 
 	return append(out, Insight{Kind: "streak", Severity: sev, Title: "No-spend streaks", Message: msg})
 }
-
-// Ensure sort and strings are used (will be used in later tasks; reference here
-// avoids import churn).
-var _ = sort.Slice
-var _ = strings.Contains
