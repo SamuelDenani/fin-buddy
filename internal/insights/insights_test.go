@@ -419,3 +419,86 @@ func TestTopInsight(t *testing.T) {
 		}
 	})
 }
+
+func TestAnomalyInsight(t *testing.T) {
+	t.Run("anomaly detected", func(t *testing.T) {
+		md := MonthData{
+			Month: "2026-06", Today: "2026-06-30", DaysInMonth: 30,
+			Categories:  []CatAmount{{Name: "Food", Amount: 45000}},
+			TrailingAvg: []CatAmount{{Name: "Food", Amount: 20000}},
+		}
+		ins := Compute(md)
+		var got *Insight
+		for i := range ins {
+			if ins[i].Kind == "anomaly" {
+				got = &ins[i]
+				break
+			}
+		}
+		if got == nil {
+			t.Fatal("no anomaly insight returned")
+		}
+		want := "Food is 125% above its 3-month average this month (R$ 450,00 vs avg R$ 200,00). That's unusual — check what drove it."
+		if got.Message != want {
+			t.Errorf("message:\n got  %q\nwant %q", got.Message, want)
+		}
+		if got.Severity != SevBad {
+			t.Errorf("severity = %d, want SevBad", got.Severity)
+		}
+	})
+
+	t.Run("no anomaly when within 50%", func(t *testing.T) {
+		md := MonthData{
+			Month: "2026-06", Today: "2026-06-30", DaysInMonth: 30,
+			Categories:  []CatAmount{{Name: "Food", Amount: 25000}},
+			TrailingAvg: []CatAmount{{Name: "Food", Amount: 20000}},
+		}
+		for _, i := range Compute(md) {
+			if i.Kind == "anomaly" {
+				t.Errorf("expected no anomaly, got %+v", i)
+			}
+		}
+	})
+
+	t.Run("no anomaly when no trailing average history", func(t *testing.T) {
+		md := MonthData{
+			Month: "2026-06", Today: "2026-06-30", DaysInMonth: 30,
+			Categories:  []CatAmount{{Name: "Food", Amount: 100000}},
+			TrailingAvg: nil,
+		}
+		for _, i := range Compute(md) {
+			if i.Kind == "anomaly" {
+				t.Errorf("expected no anomaly, got %+v", i)
+			}
+		}
+	})
+
+	t.Run("worst anomaly among multiple", func(t *testing.T) {
+		md := MonthData{
+			Month: "2026-06", Today: "2026-06-30", DaysInMonth: 30,
+			Categories: []CatAmount{
+				{Name: "Food", Amount: 45000},
+				{Name: "Transport", Amount: 32000},
+			},
+			TrailingAvg: []CatAmount{
+				{Name: "Food", Amount: 20000},
+				{Name: "Transport", Amount: 20000},
+			},
+		}
+		ins := Compute(md)
+		var got *Insight
+		for i := range ins {
+			if ins[i].Kind == "anomaly" {
+				got = &ins[i]
+				break
+			}
+		}
+		if got == nil {
+			t.Fatal("no anomaly insight returned")
+		}
+		want := "Food is 125% above its 3-month average this month (R$ 450,00 vs avg R$ 200,00). That's unusual — check what drove it."
+		if got.Message != want {
+			t.Errorf("message:\n got  %q\nwant %q", got.Message, want)
+		}
+	})
+}

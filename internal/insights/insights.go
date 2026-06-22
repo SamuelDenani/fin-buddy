@@ -384,7 +384,33 @@ func appendTop(out []Insight, md MonthData) []Insight {
 	msg := "Largest expenses: " + strings.Join(parts, ", ") + "."
 	return append(out, Insight{Kind: "top", Severity: SevNeutral, Title: "Top expenses", Message: msg})
 }
-func appendAnomaly(out []Insight, md MonthData) []Insight   { return out }
+func appendAnomaly(out []Insight, md MonthData) []Insight {
+	avgM := catMap(md.TrailingAvg)
+	type flag struct {
+		name    string
+		current money.Money
+		avg     money.Money
+		excess  int // percent above avg
+	}
+	var worst flag
+	for _, c := range md.Categories {
+		avg, ok := avgM[c.Name]
+		if !ok || avg == 0 {
+			continue
+		}
+		// excess pct = (current - avg) * 100 / avg
+		excess := int((int64(c.Amount)-int64(avg))*100 / int64(avg))
+		if excess > 50 && excess > worst.excess {
+			worst = flag{c.Name, c.Amount, avg, excess}
+		}
+	}
+	if worst.name == "" {
+		return out
+	}
+	msg := fmt.Sprintf("%s is %d%% above its 3-month average this month (%s vs avg %s). That's unusual — check what drove it.",
+		worst.name, worst.excess, worst.current, worst.avg)
+	return append(out, Insight{Kind: "anomaly", Severity: SevBad, Title: "Anomaly flag", Message: msg})
+}
 func appendSavings(out []Insight, md MonthData) []Insight   { return out }
 func appendUpcoming(out []Insight, md MonthData) []Insight  { return out }
 func appendDOW(out []Insight, md MonthData) []Insight       { return out }
