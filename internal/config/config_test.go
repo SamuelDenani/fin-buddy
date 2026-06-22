@@ -72,3 +72,17 @@ func TestValidateValue(t *testing.T) {
 		}
 	})
 }
+
+func TestAIEnabled(t *testing.T) {
+	cfg := loadTestConfig(t)
+	// default is false
+	if cfg.AIEnabled() {
+		t.Error("AIEnabled() = true before setting, want false")
+	}
+	if err := cfg.Set(KeyAIEnabled, "true"); err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.AIEnabled() {
+		t.Error("AIEnabled() = false after set true, want true")
+	}
+}

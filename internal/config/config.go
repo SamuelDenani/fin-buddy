@@ -104,6 +104,9 @@ func (c *Config) InputCentsMode() bool { return c.values[KeyInputCents] == "true
 // DefaultMethod returns the configured default payment method name, or "".
 func (c *Config) DefaultMethod() string { return c.values[KeyDefaultMeth] }
 
+// AIEnabled reports whether the Anthropic AI integration is enabled.
+func (c *Config) AIEnabled() bool { return c.values[KeyAIEnabled] == "true" }
+
 // IsKnownKey reports whether key is a recognized config key.
 func IsKnownKey(key string) bool {
 	_, ok := defaults[key]
