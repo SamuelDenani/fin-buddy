@@ -114,3 +114,37 @@ func (s *Store) BudgetVsActual(month string) ([]BudgetActual, error) {
 	}
 	return out, rows.Err()
 }
+
+// DayStat is a per-day expense summary returned by DailyActivity.
+type DayStat struct {
+	Date  string
+	Count int
+	Total money.Money
+}
+
+// DailyActivity returns per-day expense count and total over [from, to]
+// inclusive (YYYY-MM-DD), ordered by date ascending. Days with no expense are
+// omitted.
+func (s *Store) DailyActivity(from, to string) ([]DayStat, error) {
+	rows, err := s.DB.Query(
+		`SELECT date, COUNT(*), COALESCE(SUM(amount), 0)
+		 FROM transactions
+		 WHERE type = 'expense' AND date >= ? AND date <= ?
+		 GROUP BY date
+		 ORDER BY date ASC`, from, to)
+	if err != nil {
+		return nil, fmt.Errorf("daily activity: %w", err)
+	}
+	defer rows.Close()
+	var out []DayStat
+	for rows.Next() {
+		var ds DayStat
+		var total int64
+		if err := rows.Scan(&ds.Date, &ds.Count, &total); err != nil {
+			return nil, err
+		}
+		ds.Total = money.Money(total)
+		out = append(out, ds)
+	}
+	return out, rows.Err()
+}
