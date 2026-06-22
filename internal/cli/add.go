@@ -2,12 +2,14 @@ package cli
 
 import (
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/huh"
 	"github.com/spf13/cobra"
 
+	"github.com/SamuelDenani/fin-buddy/internal/insights"
 	"github.com/SamuelDenani/fin-buddy/internal/model"
 	"github.com/SamuelDenani/fin-buddy/internal/money"
 	"github.com/SamuelDenani/fin-buddy/internal/tui"
@@ -300,6 +302,9 @@ func createOneOff(e entry, txType model.TxType, amt money.Money, categoryID int6
 		use = "income"
 	}
 	fmt.Printf("added %s #%d: %s — %s [%s]\n", use, id, amt.String(), e.Title, e.Category)
+	if txType == model.Expense {
+		maybeBudgetAlert(e.Category, categoryID, e.Date)
+	}
 	return nil
 }
 
@@ -401,4 +406,21 @@ func createRecurringEntry(e entry, txType model.TxType, amt money.Money, categor
 		fmt.Printf("created recurring rule #%d (%s %s) — occurrences appear via `fin sync`\n", id, r.Frequency, amt.String())
 	}
 	return nil
+}
+
+// maybeBudgetAlert prints an honest stderr warning when this expense leaves its
+// category at or past the configured budget threshold for the month.
+func maybeBudgetAlert(category string, categoryID int64, date string) {
+	th := app.Cfg.BudgetAlertThreshold()
+	if th <= 0 || len(date) < 7 {
+		return
+	}
+	month := date[:7]
+	budget, actual, ok, err := app.Store.CategoryBudgetActual(categoryID, month)
+	if err != nil || !ok {
+		return
+	}
+	if msg := insights.BudgetAlert(category, month, budget, actual, th); msg != nil {
+		fmt.Fprintln(os.Stderr, "• "+*msg)
+	}
 }
