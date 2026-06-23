@@ -4,7 +4,6 @@ import (
 	"github.com/SamuelDenani/fin-buddy/internal/insights"
 	"github.com/SamuelDenani/fin-buddy/internal/store"
 	"github.com/charmbracelet/bubbles/table"
-	"github.com/charmbracelet/lipgloss"
 )
 
 type tab int
@@ -70,7 +69,4 @@ type Model struct {
 	aiErr    string
 	width    int
 	height   int
-
-	// Style tracking (using lipgloss for consistency).
-	_ lipgloss.Style
 }

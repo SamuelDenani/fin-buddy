@@ -1,6 +1,8 @@
 package audit
 
 import (
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/SamuelDenani/fin-buddy/internal/insights"
@@ -8,6 +10,7 @@ import (
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/table"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 // AIFetch fetches an AI narrative for the given month data + computed insights.
@@ -169,8 +172,69 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) View() string {
-	return "" // filled in Task 5–8
+	header := renderTabBar(m.activeTab, m.month)
+	var content string
+	switch m.activeTab {
+	case tabHeatmap:
+		content = renderHeatmap(m.data, m.heatMetric, m.focusDay, m.month)
+	case tabTransactions:
+		content = renderTransactionsTab(m)
+	case tabCategories:
+		content = renderCategoriesTab(m)
+	case tabBudgets:
+		content = renderBudgetsTab(m)
+	case tabInsights:
+		content = renderInsightsTab(m)
+	}
+	footer := renderFooter(m)
+	if m.showHelp {
+		return header + "\n" + renderHelp() + "\n" + footer
+	}
+	return header + "\n" + content + "\n" + footer
 }
+
+func renderTabBar(active tab, month string) string {
+	names := []string{"Heatmap", "Transactions", "Categories", "Budgets", "Insights"}
+	var parts []string
+	for i, name := range names {
+		label := fmt.Sprintf("[%d] %s", i+1, name)
+		if tab(i) == active {
+			parts = append(parts, lipgloss.NewStyle().Bold(true).Underline(true).Render(label))
+		} else {
+			parts = append(parts, lipgloss.NewStyle().Faint(true).Render(label))
+		}
+	}
+	bar := strings.Join(parts, "  ")
+	monthStr := lipgloss.NewStyle().Bold(true).Render("  ← " + month + " →")
+	return bar + monthStr
+}
+
+func renderFooter(m Model) string {
+	if m.dataErr != nil {
+		return lipgloss.NewStyle().Foreground(lipgloss.Color("9")).Render("error: " + m.dataErr.Error())
+	}
+	return lipgloss.NewStyle().Faint(true).Render("q quit  ? help  ←/→ month  tab switch tabs")
+}
+
+func renderHelp() string {
+	km := defaultKeyMap
+	lines := []string{
+		km.Tab1.Help().Key + "–" + km.Tab5.Help().Key + "  switch tabs",
+		km.Left.Help().Key + "/" + km.Right.Help().Key + "  prev/next month",
+		km.ToggleMetric.Help().Key + "  toggle heatmap metric (count/spend)",
+		km.Enter.Help().Key + "  drill heatmap day → transactions",
+		km.AIFetch.Help().Key + "  fetch AI take (Insights tab)",
+		km.Help.Help().Key + "  toggle help",
+		km.Quit.Help().Key + "  quit",
+	}
+	return strings.Join(lines, "\n")
+}
+
+// Stub renderers for tabs not yet implemented (Tasks 6–8 replace these).
+func renderTransactionsTab(m Model) string { return "(transactions — Task 6)" }
+func renderCategoriesTab(m Model) string   { return "(categories — Task 7)" }
+func renderBudgetsTab(m Model) string      { return "(budgets — Task 7)" }
+func renderInsightsTab(m Model) string     { return "(insights — Task 8)" }
 
 func prevMonth(month string) string {
 	t, err := time.Parse("2006-01", month)
