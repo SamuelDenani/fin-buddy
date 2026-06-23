@@ -1,6 +1,8 @@
 package ai
 
 import (
+	"context"
+
 	"github.com/SamuelDenani/fin-buddy/internal/insights"
 	"github.com/SamuelDenani/fin-buddy/internal/money"
 )
@@ -34,3 +36,23 @@ func BuildContext(md insights.MonthData, ins []insights.Insight) Context {
 		Insights:   ins,
 	}
 }
+
+// Summarizer abstracts the Anthropic call so tests can use a fake.
+type Summarizer interface {
+	Summarize(ctx context.Context, c Context) (string, error)
+}
+
+// systemPrompt is injected as the system message on every call. Tone rule:
+// bad signals get a blunt, slightly uncomfortable line; good signals get
+// genuine warmth; neutral signals are factual. No corporate cheer, no
+// hedging, no emoji.
+const systemPrompt = `You are a personal finance analyst. Your job is to give honest, not flattering feedback.
+
+Rules:
+- Bad signals: be blunt and direct. State the number and the consequence. Make the user slightly uncomfortable if it is warranted.
+- Good signals: genuine, specific warmth. No filler praise.
+- Neutral signals: plain fact, no spin.
+- No emoji and no congratulatory filler or exclamations.
+- No hedging ("you might want to consider"). Say the thing.
+- Write in the user's voice, not a financial advisor's.
+- Respond in 150-250 words. One paragraph per key observation.`
