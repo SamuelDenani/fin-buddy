@@ -7,11 +7,13 @@ import (
 )
 
 func TestNewClientRequiresAPIKey(t *testing.T) {
-	t.Setenv("ANTHROPIC_API_KEY", "")
-
-	_, err := ai.NewClient("claude-haiku-4-5")
-	if err == nil {
-		t.Fatal("expected error when ANTHROPIC_API_KEY is unset, got nil")
+	for _, key := range []string{"", "   "} {
+		t.Run("key="+key, func(t *testing.T) {
+			t.Setenv("ANTHROPIC_API_KEY", key)
+			if _, err := ai.NewClient("claude-haiku-4-5"); err == nil {
+				t.Fatalf("expected error for key %q, got nil", key)
+			}
+		})
 	}
 }
 

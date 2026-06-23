@@ -1,6 +1,7 @@
 package ai_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/SamuelDenani/fin-buddy/internal/ai"
@@ -78,21 +79,44 @@ func TestBuildContext(t *testing.T) {
 			if len(ctx.Insights) != len(tc.ins) {
 				t.Errorf("Insights len: got %d, want %d", len(ctx.Insights), len(tc.ins))
 			}
-
-			// Structural privacy seam: ai.Context has only aggregate fields and no
-			// place for per-transaction data. This compile-time use of every field
-			// makes adding a per-tx field (e.g. Titles []string) require an
-			// intentional edit here — the seam is the change surface, not an accident.
-			_ = ai.Context{
-				Month:      "",
-				Income:     0,
-				Expense:    0,
-				Categories: nil,
-				Budgets:    nil,
-				Committed:  0,
-				Upcoming30: 0,
-				Insights:   nil,
-			}
 		})
+	}
+
+	// Structural privacy seam: ai.Context has only aggregate fields and no place
+	// for per-transaction data. This compile-time use of every field makes adding
+	// a per-tx field (e.g. Titles []string) require an intentional edit here — the
+	// seam is the change surface, not an accident.
+	_ = ai.Context{
+		Month:      "",
+		Income:     0,
+		Expense:    0,
+		Categories: nil,
+		Budgets:    nil,
+		Committed:  0,
+		Upcoming30: 0,
+		Insights:   nil,
+	}
+}
+
+// TestBuildContextDropsTopInsight pins the privacy seam: the "top" insight
+// embeds per-transaction titles/dates in its Message, so BuildContext must omit
+// it while keeping other kinds.
+func TestBuildContextDropsTopInsight(t *testing.T) {
+	ins := []insights.Insight{
+		{Kind: "pace", Severity: insights.SevNeutral, Title: "On pace", Message: "Normal."},
+		{Kind: "top", Severity: insights.SevNeutral, Title: "Top expenses", Message: "Largest expenses: Therapy R$ 200,00 (2026-06-03)."},
+	}
+	ctx := ai.BuildContext(insights.MonthData{Month: "2026-06"}, ins)
+
+	if len(ctx.Insights) != 1 {
+		t.Fatalf("Insights len: got %d, want 1 (top dropped)", len(ctx.Insights))
+	}
+	for _, in := range ctx.Insights {
+		if in.Kind == "top" {
+			t.Errorf("top insight leaked into Context: %q", in.Message)
+		}
+		if strings.Contains(in.Message, "Therapy") {
+			t.Errorf("per-transaction title leaked into Context: %q", in.Message)
+		}
 	}
 }

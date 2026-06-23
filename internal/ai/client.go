@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/anthropics/anthropic-sdk-go/option"
 )
 
 // Client wraps the Anthropic Go SDK. Construct with NewClient.
@@ -26,7 +27,7 @@ func NewClient(model string) (*Client, error) {
 	if !ok || strings.TrimSpace(key) == "" {
 		return nil, fmt.Errorf("ANTHROPIC_API_KEY is not set")
 	}
-	return &Client{inner: anthropic.NewClient(), model: model}, nil
+	return &Client{inner: anthropic.NewClient(option.WithAPIKey(key)), model: model}, nil
 }
 
 // Summarize sends the aggregates-only context to the model and returns the

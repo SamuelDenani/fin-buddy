@@ -25,6 +25,16 @@ type Context struct {
 // computed insights. It is the single function to change when widening the
 // payload in a future phase.
 func BuildContext(md insights.MonthData, ins []insights.Insight) Context {
+	// The "top" insight bakes per-transaction titles and dates into its Message;
+	// drop it so no per-transaction free text crosses the seam. Other insight
+	// kinds only reference category names, which are already in the payload.
+	var safe []insights.Insight
+	for _, in := range ins {
+		if in.Kind == "top" {
+			continue
+		}
+		safe = append(safe, in)
+	}
 	return Context{
 		Month:      md.Month,
 		Income:     md.Income,
@@ -33,7 +43,7 @@ func BuildContext(md insights.MonthData, ins []insights.Insight) Context {
 		Budgets:    md.Budgets,
 		Committed:  md.Committed,
 		Upcoming30: md.Upcoming30,
-		Insights:   ins,
+		Insights:   safe,
 	}
 }
 

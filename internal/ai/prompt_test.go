@@ -18,10 +18,21 @@ func TestSystemPromptTone(t *testing.T) {
 		}
 	}
 
-	emojiStarters := []string{"great job", "awesome", "fantastic", "✓", "🎉", "👍"}
+	emojiStarters := []string{"great job", "awesome", "fantastic"}
 	for _, bad := range emojiStarters {
 		if strings.Contains(lc, bad) {
 			t.Errorf("systemPrompt contains forbidden filler %q", bad)
+		}
+	}
+
+	// No emoji or exclamation cheer anywhere in the prompt. The rune-range check
+	// catches any pictographic character, not just a hand-picked few.
+	if strings.Contains(systemPrompt, "!") {
+		t.Error("systemPrompt contains an exclamation mark")
+	}
+	for _, r := range systemPrompt {
+		if r >= 0x2600 {
+			t.Errorf("systemPrompt contains a pictographic/emoji rune %q", r)
 		}
 	}
 }
