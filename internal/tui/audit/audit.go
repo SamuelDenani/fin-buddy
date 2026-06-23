@@ -110,20 +110,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		case key.Matches(msg, defaultKeyMap.Left):
 			m.month = prevMonth(m.month)
-			m.data = nil
-			m.dataErr = nil
-			m.txDayFilter = ""
-			m.focusDay = focusedDay{}
+			m.resetForMonthChange()
 			return m, loadDataCmd(m.st, m.month, effectiveToday(m.month, m.today))
 
 		case key.Matches(msg, defaultKeyMap.Right):
 			next := nextMonth(m.month)
 			if next <= m.today[:7] {
 				m.month = next
-				m.data = nil
-				m.dataErr = nil
-				m.txDayFilter = ""
-				m.focusDay = focusedDay{}
+				m.resetForMonthChange()
 				return m, loadDataCmd(m.st, m.month, effectiveToday(m.month, m.today))
 			}
 			return m, nil
@@ -167,6 +161,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	return m, nil
+}
+
+// resetForMonthChange clears all month-scoped state before a reload so no stale
+// data from the prior month is rendered or acted on while the new month loads.
+func (m *Model) resetForMonthChange() {
+	m.data = nil
+	m.dataErr = nil
+	m.txDayFilter = ""
+	m.focusDay = focusedDay{}
+	m.aiStatus = aiIdle
+	m.aiErr = ""
 }
 
 // refreshTxTable rebuilds the transactions table for the current month and day

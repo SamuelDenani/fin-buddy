@@ -87,6 +87,19 @@ func TestMonthNavNextPastMonth(t *testing.T) {
 	}
 }
 
+func TestMonthChangeResetsAIState(t *testing.T) {
+	m := seedModel(t)
+	m.aiStatus = aiDone
+	m.aiErr = "stale error from prior month"
+	m2 := update(m, tea.KeyMsg{Type: tea.KeyLeft})
+	if m2.aiStatus != aiIdle {
+		t.Errorf("after month change: aiStatus = %v, want aiIdle", m2.aiStatus)
+	}
+	if m2.aiErr != "" {
+		t.Errorf("after month change: aiErr = %q, want empty", m2.aiErr)
+	}
+}
+
 func TestHeatmapMetricToggle(t *testing.T) {
 	m := seedModel(t)
 	if m.heatMetric != metricCount {
