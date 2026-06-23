@@ -28,6 +28,16 @@ no CGo, no network on the hot path.
 
 ## Install
 
+### Quick install (Linux, amd64)
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/SamuelDenani/fin-buddy/main/install.sh | sh
+```
+
+Grabs the latest release's `fin-linux-amd64` and installs it as `fin` in
+`/usr/local/bin` (uses `sudo` if needed). Overrides: `FIN_INSTALL_DIR` (target
+dir), `FIN_VERSION` (pin a tag), `GITHUB_TOKEN` (avoid API rate limits).
+
 ### Download a release
 
 Grab a binary from the [Releases](../../releases) page:
