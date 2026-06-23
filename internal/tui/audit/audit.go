@@ -246,7 +246,7 @@ func renderHelp() string {
 func renderTransactionsTab(m Model) string { return renderTransactionsTabView(m) }
 func renderCategoriesTab(m Model) string   { return renderCategoriesTabView(m) }
 func renderBudgetsTab(m Model) string      { return renderBudgetsTabView(m) }
-func renderInsightsTab(m Model) string     { return "(insights — Task 8)" }
+func renderInsightsTab(m Model) string     { return renderInsightsTabView(m) }
 
 func prevMonth(month string) string {
 	t, err := time.Parse("2006-01", month)
