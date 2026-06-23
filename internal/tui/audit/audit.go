@@ -8,7 +8,6 @@ import (
 	"github.com/SamuelDenani/fin-buddy/internal/insights"
 	"github.com/SamuelDenani/fin-buddy/internal/store"
 	"github.com/charmbracelet/bubbles/key"
-	"github.com/charmbracelet/bubbles/table"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
@@ -245,11 +244,9 @@ func renderHelp() string {
 }
 
 func renderTransactionsTab(m Model) string { return renderTransactionsTabView(m) }
-
-// Stub renderers for tabs not yet implemented (Tasks 7–8 replace these).
-func renderCategoriesTab(m Model) string { return "(categories — Task 7)" }
-func renderBudgetsTab(m Model) string    { return "(budgets — Task 7)" }
-func renderInsightsTab(m Model) string   { return "(insights — Task 8)" }
+func renderCategoriesTab(m Model) string   { return renderCategoriesTabView(m) }
+func renderBudgetsTab(m Model) string      { return renderBudgetsTabView(m) }
+func renderInsightsTab(m Model) string     { return "(insights — Task 8)" }
 
 func prevMonth(month string) string {
 	t, err := time.Parse("2006-01", month)
@@ -285,5 +282,3 @@ func fetchAICmd(fn AIFetch, md insights.MonthData, ins []insights.Insight, month
 		return aiResultMsg{text: text, err: err, month: month}
 	}
 }
-
-func buildBudgetTable(md insights.MonthData) table.Model { return table.Model{} }
