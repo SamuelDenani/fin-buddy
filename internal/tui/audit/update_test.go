@@ -195,6 +195,8 @@ func TestEffectiveToday(t *testing.T) {
 		{"2026-06", "2026-06-21", "2026-06-21"},
 		{"2026-05", "2026-06-21", "2026-05-31"},
 		{"2026-02", "2026-06-21", "2026-02-28"},
+		{"2026-06", "", ""}, // malformed realToday: no panic, returned as-is
+		{"2026-06", "x", "x"},
 	}
 	for _, c := range cases {
 		got := effectiveToday(c.month, c.today)
@@ -241,5 +243,39 @@ func TestAIKeyBeforeDataLoaded(t *testing.T) {
 	// Assert: no command issued.
 	if cmd != nil {
 		t.Errorf("after 'a' with data==nil: cmd = %v, want nil", cmd)
+	}
+}
+
+// TestInitPreserveRealToday verifies that New() stores real today (not the
+// past-month's last day) in m.today, so forward nav from a past month still works.
+func TestInitPreserveRealToday(t *testing.T) {
+	st, err := store.OpenAt(filepath.Join(t.TempDir(), "fin.db"))
+	if err != nil {
+		t.Fatalf("OpenAt: %v", err)
+	}
+	t.Cleanup(func() { st.Close() })
+
+	m := New(st, "2026-03", "2026-06-21", Options{})
+
+	if m.today != "2026-06-21" {
+		t.Errorf("m.today = %q, want 2026-06-21 (real today must not be clamped to past month)", m.today)
+	}
+}
+
+// TestInitPastMonthForwardNav verifies that Right nav from a past month advances
+// correctly — a regression that would occur if the CLI passed the past month's
+// last day as today (permanently blocking the nav cap check next <= m.today[:7]).
+func TestInitPastMonthForwardNav(t *testing.T) {
+	st, err := store.OpenAt(filepath.Join(t.TempDir(), "fin.db"))
+	if err != nil {
+		t.Fatalf("OpenAt: %v", err)
+	}
+	t.Cleanup(func() { st.Close() })
+
+	m := New(st, "2026-03", "2026-06-21", Options{})
+
+	m2 := update(m, tea.KeyMsg{Type: tea.KeyRight})
+	if m2.month != "2026-04" {
+		t.Errorf("after → from past month 2026-03: month = %q, want 2026-04", m2.month)
 	}
 }

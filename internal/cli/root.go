@@ -67,6 +67,7 @@ func newRoot() *cobra.Command {
 		newBudgetCmd(),
 		newDiagCmd(),
 		newInvoiceCmd(),
+		newAuditCmd(),
 	)
 	return root
 }

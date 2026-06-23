@@ -35,7 +35,7 @@ func New(st *store.Store, month, today string, opts Options) Model {
 }
 
 func (m Model) Init() tea.Cmd {
-	return loadDataCmd(m.st, m.month, m.today)
+	return loadDataCmd(m.st, m.month, effectiveToday(m.month, m.today))
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -265,6 +265,9 @@ func nextMonth(month string) string {
 }
 
 func effectiveToday(month, realToday string) string {
+	if len(realToday) < 7 {
+		return realToday
+	}
 	if month == realToday[:7] {
 		return realToday
 	}
