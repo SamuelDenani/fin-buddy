@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/SamuelDenani/fin-buddy/internal/insights"
+	"github.com/SamuelDenani/fin-buddy/internal/model"
+	"github.com/SamuelDenani/fin-buddy/internal/money"
 	"github.com/SamuelDenani/fin-buddy/internal/store"
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -146,6 +148,46 @@ func TestEnterHeatmapDrillsToTransactions(t *testing.T) {
 	}
 }
 
+func TestTransactionsTab_DrillThenClearRebuildsTable(t *testing.T) {
+	st, err := store.OpenAt(filepath.Join(t.TempDir(), "fin.db"))
+	if err != nil {
+		t.Fatalf("OpenAt: %v", err)
+	}
+	t.Cleanup(func() { st.Close() })
+
+	catID, err := st.CreateCategory(model.Category{Name: "Food", Kind: "expense"})
+	if err != nil {
+		t.Fatalf("CreateCategory: %v", err)
+	}
+	for _, d := range []string{"2026-06-10", "2026-06-15"} {
+		if _, err := st.CreateTransaction(model.Transaction{
+			Type: model.Expense, Amount: money.Money(5000), CategoryID: catID,
+			Title: "lunch", Date: d,
+		}); err != nil {
+			t.Fatalf("CreateTransaction %s: %v", d, err)
+		}
+	}
+
+	m := New(st, "2026-06", "2026-06-21", Options{})
+	m.data = &insights.MonthData{Month: "2026-06", Today: "2026-06-21", DaysInMonth: 30}
+	m.focusDay = focusedDay{date: "2026-06-10", inMonth: true}
+
+	// Drill into a single day: table scopes to that day's one transaction.
+	m = update(m, tea.KeyMsg{Type: tea.KeyEnter})
+	if got := len(m.txTable.Rows()); got != 1 {
+		t.Fatalf("after drill: table rows = %d, want 1", got)
+	}
+
+	// Pressing '2' clears the filter and must rebuild the table to the full month.
+	m = update(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'2'}})
+	if m.txDayFilter != "" {
+		t.Errorf("after '2': txDayFilter = %q, want empty", m.txDayFilter)
+	}
+	if got := len(m.txTable.Rows()); got != 2 {
+		t.Errorf("after clearing filter: table rows = %d, want 2 (stale-table regression)", got)
+	}
+}
+
 func TestEffectiveToday(t *testing.T) {
 	cases := []struct {
 		month, today, want string
@@ -159,6 +201,15 @@ func TestEffectiveToday(t *testing.T) {
 		if got != c.want {
 			t.Errorf("effectiveToday(%q, %q) = %q, want %q", c.month, c.today, got, c.want)
 		}
+	}
+}
+
+func TestViewNonEmpty(t *testing.T) {
+	m := seedModel(t)
+	m.data = &insights.MonthData{Month: "2026-06", Today: "2026-06-21", DaysInMonth: 30}
+	v := m.View()
+	if v == "" {
+		t.Error("View() returned empty string")
 	}
 }
 

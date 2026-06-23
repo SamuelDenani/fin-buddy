@@ -58,7 +58,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		md := msg.data
 		m.data = &md
 		m.computed = insights.Compute(md)
-		m.txTable = buildTxTable(md, m.txDayFilter)
+		m.refreshTxTable()
 		m.budgetTable = buildBudgetTable(md)
 		return m, nil
 
@@ -90,6 +90,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case key.Matches(msg, defaultKeyMap.Tab2):
 			m.activeTab = tabTransactions
 			m.txDayFilter = ""
+			m.refreshTxTable()
 			return m, nil
 		case key.Matches(msg, defaultKeyMap.Tab3):
 			m.activeTab = tabCategories
@@ -141,9 +142,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case key.Matches(msg, defaultKeyMap.Enter):
 			if m.activeTab == tabHeatmap && m.focusDay.date != "" && m.focusDay.inMonth {
 				m.txDayFilter = m.focusDay.date
-				if m.data != nil {
-					m.txTable = buildTxTable(*m.data, m.txDayFilter)
-				}
+				m.refreshTxTable()
 				m.activeTab = tabTransactions
 			}
 			return m, nil
@@ -169,6 +168,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	return m, nil
+}
+
+// refreshTxTable rebuilds the transactions table for the current month and day
+// filter. A store failure is surfaced through dataErr instead of silently
+// leaving an empty table that looks like a month with no transactions.
+func (m *Model) refreshTxTable() {
+	if m.data == nil {
+		return
+	}
+	t, err := buildTxTableFromStore(m.st, *m.data, m.txDayFilter)
+	if err != nil {
+		m.dataErr = err
+		return
+	}
+	m.txTable = t
 }
 
 func (m Model) View() string {
@@ -230,11 +244,12 @@ func renderHelp() string {
 	return strings.Join(lines, "\n")
 }
 
-// Stub renderers for tabs not yet implemented (Tasks 6–8 replace these).
-func renderTransactionsTab(m Model) string { return "(transactions — Task 6)" }
-func renderCategoriesTab(m Model) string   { return "(categories — Task 7)" }
-func renderBudgetsTab(m Model) string      { return "(budgets — Task 7)" }
-func renderInsightsTab(m Model) string     { return "(insights — Task 8)" }
+func renderTransactionsTab(m Model) string { return renderTransactionsTabView(m) }
+
+// Stub renderers for tabs not yet implemented (Tasks 7–8 replace these).
+func renderCategoriesTab(m Model) string { return "(categories — Task 7)" }
+func renderBudgetsTab(m Model) string    { return "(budgets — Task 7)" }
+func renderInsightsTab(m Model) string   { return "(insights — Task 8)" }
 
 func prevMonth(month string) string {
 	t, err := time.Parse("2006-01", month)
@@ -271,5 +286,4 @@ func fetchAICmd(fn AIFetch, md insights.MonthData, ins []insights.Insight, month
 	}
 }
 
-func buildTxTable(md insights.MonthData, dayFilter string) table.Model { return table.Model{} }
-func buildBudgetTable(md insights.MonthData) table.Model               { return table.Model{} }
+func buildBudgetTable(md insights.MonthData) table.Model { return table.Model{} }
