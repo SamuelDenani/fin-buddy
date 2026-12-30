@@ -37,6 +37,22 @@ func (m Money) String() string                           // 5000 -> "R$ 50,00"
 read as cents (`5` → R$ 0,05, `500` → R$ 5,00); input with a separator (`5,00`)
 is always parsed as a decimal amount.
 
+## One core, thin doors
+
+Every action is a tool in `internal/core` (`tools.go` is the list). The CLI and
+the TUI translate input into a `Call` and show the `Reply`; they hold no rule
+and cannot import `internal/store`, which a test enforces.
+
+- A write runs in one transaction with its event (`events` table: who, which
+  tool, before, after). If either fails, neither stays.
+- The door sets the actor. It is never part of a tool's input.
+- Amounts enter the core as decimal text (`"32.50"`). `inputCurrencyCents` is a
+  keyboard habit and stays in the CLI.
+- Categories and payment methods go by name, never by id.
+- `internal/cli/testdata/session.golden` records what a long session prints.
+  Update it (`go test ./internal/cli -run Session -update`) only when the
+  output is meant to change, and read the diff.
+
 ## CLI → TUI fallback pattern
 
 ```
@@ -129,7 +145,7 @@ recurring: id, type, amount, category_id, method_id?, title, note?,
 
 ## Data model
 
-Authoritative schema lives in `internal/store/migrations/0001_init.sql`. Summary:
+Authoritative schema lives in `internal/store/migrations/`. Summary:
 
 ```
 payment_methods   id, name, kind, closing_day?, due_day?, active, created_at
@@ -145,6 +161,7 @@ installments      id, total, n_parcels, category_id, method_id, title, note?,
 recurring         (see Settings above)
 budgets           id, category_id, amount, month   UNIQUE(category_id, month)
 config            key, value
+events            id, at, actor, tool, target, before?, after?
 ```
 
 Indexes: `transactions(date)`, `transactions(category_id)`,

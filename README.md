@@ -115,6 +115,27 @@ fin config set default_method Nubank     # default card so you don't type it
 Database lives at `$XDG_DATA_HOME/fin/fin.db` (default `~/.local/share/fin/fin.db`),
 WAL-mode SQLite.
 
+The first run after an upgrade that changes the schema copies the database to
+`fin.db.v<N>-<timestamp>.bak` before touching it.
+
+## Scripts and agents
+
+`--json` works on every command except `audit`. Amounts are integer cents, and a
+missing flag is an error instead of a form.
+
+```sh
+fin list -m 2026-06 --json
+fin add expense -a 32,50 -c Food -t Takeout --json
+```
+
+| Exit code | Meaning |
+|---|---|
+| `0` | done |
+| `1` | unexpected failure |
+| `2` | wrong command line, or a value in it is invalid |
+| `3` | no such name or id |
+| `4` | a rule of the ledger forbids it (deleting one parcel, a category in use) |
+
 ## Stack
 
 Go · [Cobra](https://github.com/spf13/cobra) · [Charm Huh / Bubble Tea / Lip Gloss / Bubbles](https://github.com/charmbracelet) · [`modernc.org/sqlite`](https://modernc.org/sqlite).
