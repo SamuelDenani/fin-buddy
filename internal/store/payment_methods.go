@@ -28,7 +28,7 @@ func intPtr(n sql.NullInt64) *int {
 }
 
 func (s *Store) CreatePaymentMethod(m model.PaymentMethod) (int64, error) {
-	res, err := s.DB.Exec(
+	res, err := s.q().Exec(
 		`INSERT INTO payment_methods(name, kind, closing_day, due_day, active, created_at)
 		 VALUES(?, ?, ?, ?, ?, ?)`,
 		m.Name, string(m.Kind), nullInt(m.ClosingDay), nullInt(m.DueDay), boolToInt(m.Active), time.Now().Unix())
@@ -59,7 +59,7 @@ func (s *Store) ListPaymentMethods(includeInactive bool) ([]model.PaymentMethod,
 		q += ` WHERE active = 1`
 	}
 	q += ` ORDER BY name`
-	rows, err := s.DB.Query(q)
+	rows, err := s.q().Query(q)
 	if err != nil {
 		return nil, fmt.Errorf("listing payment methods: %w", err)
 	}
@@ -76,7 +76,7 @@ func (s *Store) ListPaymentMethods(includeInactive bool) ([]model.PaymentMethod,
 }
 
 func (s *Store) GetPaymentMethodByName(name string) (model.PaymentMethod, error) {
-	row := s.DB.QueryRow(
+	row := s.q().QueryRow(
 		`SELECT id, name, kind, closing_day, due_day, active, created_at
 		 FROM payment_methods WHERE name = ?`, name)
 	m, err := scanPaymentMethod(row)
@@ -87,7 +87,7 @@ func (s *Store) GetPaymentMethodByName(name string) (model.PaymentMethod, error)
 }
 
 func (s *Store) UpdatePaymentMethod(m model.PaymentMethod) error {
-	_, err := s.DB.Exec(
+	_, err := s.q().Exec(
 		`UPDATE payment_methods SET name=?, kind=?, closing_day=?, due_day=?, active=? WHERE id=?`,
 		m.Name, string(m.Kind), nullInt(m.ClosingDay), nullInt(m.DueDay), boolToInt(m.Active), m.ID)
 	if err != nil {
@@ -97,7 +97,7 @@ func (s *Store) UpdatePaymentMethod(m model.PaymentMethod) error {
 }
 
 func (s *Store) DeletePaymentMethod(name string) error {
-	res, err := s.DB.Exec(`DELETE FROM payment_methods WHERE name = ?`, name)
+	res, err := s.q().Exec(`DELETE FROM payment_methods WHERE name = ?`, name)
 	if err != nil {
 		return fmt.Errorf("deleting payment method: %w", err)
 	}

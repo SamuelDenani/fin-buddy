@@ -17,7 +17,7 @@ type CategoryTotal struct {
 // CategoryTotals sums transactions of a given type per category within
 // [from, to] (inclusive YYYY-MM-DD), largest first.
 func (s *Store) CategoryTotals(from, to string, typ model.TxType) ([]CategoryTotal, error) {
-	rows, err := s.DB.Query(
+	rows, err := s.q().Query(
 		`SELECT c.id, c.name, COALESCE(SUM(t.amount), 0) AS total
 		 FROM transactions t JOIN categories c ON c.id = t.category_id
 		 WHERE t.type = ? AND t.date >= ? AND t.date <= ?
@@ -42,7 +42,7 @@ func (s *Store) CategoryTotals(from, to string, typ model.TxType) ([]CategoryTot
 
 // Cashflow returns total income and expense within [from, to].
 func (s *Store) Cashflow(from, to string) (income, expense money.Money, err error) {
-	rows, err := s.DB.Query(
+	rows, err := s.q().Query(
 		`SELECT type, COALESCE(SUM(amount), 0) FROM transactions
 		 WHERE date >= ? AND date <= ? GROUP BY type`, from, to)
 	if err != nil {
@@ -69,7 +69,7 @@ func (s *Store) Cashflow(from, to string) (income, expense money.Money, err erro
 // within [from, to] (inclusive). Used for credit-card invoice totals.
 func (s *Store) MethodExpenseTotal(methodID int64, from, to string) (money.Money, error) {
 	var sum int64
-	err := s.DB.QueryRow(
+	err := s.q().QueryRow(
 		`SELECT COALESCE(SUM(amount), 0) FROM transactions
 		 WHERE method_id = ? AND type = 'expense' AND date >= ? AND date <= ?`,
 		methodID, from, to).Scan(&sum)
@@ -89,7 +89,7 @@ type BudgetActual struct {
 // BudgetVsActual compares each category's budget to its actual expense for the
 // given month (YYYY-MM).
 func (s *Store) BudgetVsActual(month string) ([]BudgetActual, error) {
-	rows, err := s.DB.Query(
+	rows, err := s.q().Query(
 		`SELECT c.name, b.amount,
 		   COALESCE((SELECT SUM(t.amount) FROM transactions t
 		             WHERE t.category_id = b.category_id AND t.type = 'expense'
@@ -126,7 +126,7 @@ type DayStat struct {
 // inclusive (YYYY-MM-DD), ordered by date ascending. Days with no expense are
 // omitted.
 func (s *Store) DailyActivity(from, to string) ([]DayStat, error) {
-	rows, err := s.DB.Query(
+	rows, err := s.q().Query(
 		`SELECT date, COUNT(*), COALESCE(SUM(amount), 0)
 		 FROM transactions
 		 WHERE type = 'expense' AND date >= ? AND date <= ?
@@ -155,7 +155,7 @@ func (s *Store) DailyActivity(from, to string) ([]DayStat, error) {
 // the appropriate window).
 func (s *Store) CommittedExpense(from, to string) (money.Money, error) {
 	var sum int64
-	err := s.DB.QueryRow(
+	err := s.q().QueryRow(
 		`SELECT COALESCE(SUM(amount), 0)
 		 FROM transactions
 		 WHERE type = 'expense'
