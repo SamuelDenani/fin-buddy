@@ -5,8 +5,6 @@ import (
 	"strconv"
 
 	"github.com/spf13/cobra"
-
-	"github.com/SamuelDenani/fin-buddy/internal/money"
 )
 
 func newTxCmd() *cobra.Command {
@@ -46,7 +44,7 @@ func txEditCmd() *cobra.Command {
 				return fmt.Errorf("transaction #%d is an installment parcel — edit it via `fin installment`", id)
 			}
 			if cmd.Flags().Changed("amount") {
-				amt, err := money.ParseMoney(amount, app.Cfg.InputCentsMode())
+				amt, err := parseAmount(amount, app.Cfg.InputCentsMode())
 				if err != nil {
 					return err
 				}
@@ -55,6 +53,9 @@ func txEditCmd() *cobra.Command {
 			if cmd.Flags().Changed("category") {
 				cat, err := app.Store.GetCategoryByName(category)
 				if err != nil {
+					return err
+				}
+				if err := requireCategoryFor(cat, t.Type); err != nil {
 					return err
 				}
 				t.CategoryID = cat.ID

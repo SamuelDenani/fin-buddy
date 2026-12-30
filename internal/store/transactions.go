@@ -142,7 +142,16 @@ func (s *Store) UpdateTransaction(t model.Transaction) error {
 	return nil
 }
 
+// DeleteTransaction removes a transaction. A single installment parcel is
+// refused: without it the remaining parcels would not sum to the total.
 func (s *Store) DeleteTransaction(id int64) error {
+	t, err := s.GetTransaction(id)
+	if err != nil {
+		return err
+	}
+	if t.InstallmentID != nil {
+		return fmt.Errorf("transaction #%d is an installment parcel — delete the whole purchase with `fin installment rm %d`", id, *t.InstallmentID)
+	}
 	res, err := s.DB.Exec(`DELETE FROM transactions WHERE id = ?`, id)
 	if err != nil {
 		return fmt.Errorf("deleting transaction: %w", err)

@@ -53,6 +53,26 @@ func moneyValidator(centsMode bool) func(string) error {
 	}
 }
 
+// parseAmount parses the amount of a transaction, which unlike a budget cannot
+// be zero.
+func parseAmount(s string, centsMode bool) (money.Money, error) {
+	amt, err := money.ParseMoney(s, centsMode)
+	if err != nil {
+		return 0, err
+	}
+	if amt == 0 {
+		return 0, fmt.Errorf("amount must be greater than zero")
+	}
+	return amt, nil
+}
+
+func amountValidator(centsMode bool) func(string) error {
+	return func(s string) error {
+		_, err := parseAmount(s, centsMode)
+		return err
+	}
+}
+
 func positiveIntValidator(label string) func(string) error {
 	return func(s string) error {
 		n, err := strconv.Atoi(strings.TrimSpace(s))
