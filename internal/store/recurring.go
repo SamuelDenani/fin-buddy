@@ -99,15 +99,25 @@ func (s *Store) SetRecurringActive(id int64, active bool) error {
 	return nil
 }
 
+// DeleteRecurring removes a rule and keeps the transactions it generated, which
+// are detached from it first because they reference the rule.
 func (s *Store) DeleteRecurring(id int64) error {
-	res, err := s.DB.Exec(`DELETE FROM recurring WHERE id = ?`, id)
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`UPDATE transactions SET recurring_id = NULL WHERE recurring_id = ?`, id); err != nil {
+		return fmt.Errorf("detaching transactions from recurring rule: %w", err)
+	}
+	res, err := tx.Exec(`DELETE FROM recurring WHERE id = ?`, id)
 	if err != nil {
 		return fmt.Errorf("deleting recurring rule: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return fmt.Errorf("recurring rule #%d: %w", id, ErrNotFound)
 	}
-	return nil
+	return tx.Commit()
 }
 
 // windowStart returns the first date to consider for a rule: the day after the

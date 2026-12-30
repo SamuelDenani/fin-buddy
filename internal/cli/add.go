@@ -220,7 +220,7 @@ func runEntryForm(e *entry, txType model.TxType, centsMode bool) error {
 	}
 
 	main := huh.NewGroup(
-		huh.NewInput().Title("Amount").Value(&e.Amount).Validate(moneyValidator(centsMode)),
+		huh.NewInput().Title("Amount").Value(&e.Amount).Validate(amountValidator(centsMode)),
 		huh.NewSelect[string]().Title("Category").Options(catOpts...).Value(&e.Category),
 		huh.NewInput().Title("Title").Value(&e.Title).Validate(nonEmpty("title")),
 		huh.NewSelect[string]().Title("Payment plan").Options(planOpts...).Value(&e.Plan),
@@ -256,7 +256,7 @@ func runEntryForm(e *entry, txType model.TxType, centsMode bool) error {
 }
 
 func createFromEntry(e entry, txType model.TxType, centsMode bool) error {
-	amt, err := money.ParseMoney(e.Amount, centsMode)
+	amt, err := parseAmount(e.Amount, centsMode)
 	if err != nil {
 		return err
 	}
@@ -267,8 +267,8 @@ func createFromEntry(e entry, txType model.TxType, centsMode bool) error {
 	if err != nil {
 		return err
 	}
-	if !categoryMatchesType(cat.Kind, txType) {
-		return fmt.Errorf("category %q is %s-only — not valid for an %s", e.Category, cat.Kind, txType)
+	if err := requireCategoryFor(cat, txType); err != nil {
+		return err
 	}
 
 	switch e.Plan {

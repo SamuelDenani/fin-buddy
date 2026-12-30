@@ -35,6 +35,13 @@ func categoryMatchesType(kind string, txType model.TxType) bool {
 	}
 }
 
+func requireCategoryFor(c model.Category, txType model.TxType) error {
+	if !categoryMatchesType(c.Kind, txType) {
+		return fmt.Errorf("category %q is %s-only — not valid for an %s", c.Name, c.Kind, txType)
+	}
+	return nil
+}
+
 func categoriesForType(st *store.Store, txType model.TxType) ([]model.Category, error) {
 	cats, err := st.ListCategories()
 	if err != nil {

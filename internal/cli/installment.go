@@ -8,7 +8,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/SamuelDenani/fin-buddy/internal/model"
-	"github.com/SamuelDenani/fin-buddy/internal/money"
 	"github.com/SamuelDenani/fin-buddy/internal/store"
 )
 
@@ -139,7 +138,7 @@ func installmentEditCmd() *cobra.Command {
 			newTotal := inst.Total
 			newN := inst.NParcels
 			if cmd.Flags().Changed("total") {
-				newTotal, err = money.ParseMoney(total, app.Cfg.InputCentsMode())
+				newTotal, err = parseAmount(total, app.Cfg.InputCentsMode())
 				if err != nil {
 					return err
 				}
