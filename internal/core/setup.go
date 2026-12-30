@@ -218,7 +218,7 @@ func setBudget(c *call, in SetBudget) (string, any, error) {
 }
 
 type OfMonth struct {
-	Month string `json:"month,omitempty"`
+	Month string `json:"month,omitempty" jsonschema:"YYYY-MM; leave out for the current month"`
 }
 
 func listBudgets(c *call, in OfMonth) (string, any, error) {

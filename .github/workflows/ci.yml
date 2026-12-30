@@ -16,3 +16,17 @@ jobs:
       - run: go build ./...
       - run: go vet ./...
       - run: go test ./...
+
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start it the way it is deployed and wait until healthy
+        run: |
+          docker compose up --build --wait --wait-timeout 120
+          docker compose exec -T app fin category add -n Food
+          docker compose restart app
+          docker compose up --wait --wait-timeout 60
+          docker compose exec -T app fin category ls | grep Food
+      - if: failure()
+        run: docker compose logs

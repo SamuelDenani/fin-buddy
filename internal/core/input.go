@@ -76,7 +76,7 @@ func parseType(s model.TxType) error {
 func (c *call) categoryFor(name string, t model.TxType) (model.Category, error) {
 	cat, err := c.store.GetCategoryByName(name)
 	if err != nil {
-		return cat, err
+		return cat, c.noSuchCategory(err, t)
 	}
 	if !categoryOf(cat).Accepts(t) {
 		return cat, refused("category %q is %s-only — not valid for an %s", cat.Name, cat.Kind, t)

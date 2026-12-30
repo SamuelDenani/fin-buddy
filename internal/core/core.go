@@ -33,6 +33,7 @@ type Tool struct {
 	Name        string
 	Description string
 	ReadOnly    bool
+	Destructive bool // it removes something
 	Audience    []Actor
 	Input       any // zero value of the input struct, for doors that publish a schema
 	run         func(*call, json.RawMessage) (string, any, error)

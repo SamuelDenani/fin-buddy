@@ -161,6 +161,25 @@ FIN_SERVER=https://fin.example.com fin add expense -a 32,50 -c Food -t Takeout
 | `FIN_HOSTS` | none | names it answers to besides `localhost`, comma-separated |
 | `FIN_TZ` | the machine's | time zone that decides which day it is |
 
+## From a chat
+
+With `FIN_MCP_TOKEN` set (32 characters or more), `fin serve` opens a second
+port that speaks [MCP](https://modelcontextprotocol.io) at `/mcp` and answers
+nothing else. It is the one door made for a public address.
+
+Through it a chat can record an entry, delete what it recorded itself, read a
+month's totals, and list categories and payment methods. It cannot list entries,
+change them, or see what each category spent. To the chat, those tools do not
+exist.
+
+| Variable | Default | What |
+|---|---|---|
+| `FIN_MCP_TOKEN` | none | sent by the client as `Authorization: Bearer` |
+| `FIN_MCP_ADDR` | `127.0.0.1:8789` | where it listens |
+
+`compose.yaml` runs all of this in a container. Give it the token through the
+environment, from a secret manager, never from a file in the repo.
+
 ## Stack
 
 Go · [Cobra](https://github.com/spf13/cobra) · [Charm Huh / Bubble Tea / Lip Gloss / Bubbles](https://github.com/charmbracelet) · [`modernc.org/sqlite`](https://modernc.org/sqlite).

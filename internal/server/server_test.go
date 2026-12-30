@@ -196,7 +196,7 @@ func TestServeStopsCleanly(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- Serve(ctx, ln, c, nil, quiet) }()
+	go func() { done <- Serve(ctx, c, quiet, Door{ln, Handler(c, nil, quiet)}) }()
 	res, err := http.Get("http://" + ln.Addr().String() + "/healthz")
 	if err != nil || res.StatusCode != 200 {
 		t.Fatalf("healthz: %v %v", res, err)

@@ -137,7 +137,12 @@ func TestToolsTheActorMayNotUseLookUnknown(t *testing.T) {
 	if codeOf(missing) != Unknown {
 		t.Fatalf("unknown tool: %v", missing)
 	}
+	var reachable []string
 	for _, tool := range Tools() {
+		if slices.Contains(tool.Audience, Chat) {
+			reachable = append(reachable, tool.Name)
+			continue
+		}
 		_, err := chat.Call(context.Background(), tool.Name, nil)
 		if codeOf(err) != Unknown {
 			t.Errorf("the chat reached %s: %v", tool.Name, err)
@@ -146,6 +151,12 @@ func TestToolsTheActorMayNotUseLookUnknown(t *testing.T) {
 		if want := strings.ReplaceAll(missing.Error(), "no_such_tool", tool.Name); err.Error() != want {
 			t.Errorf("%s: %q tells the chat the tool exists, want %q", tool.Name, err, want)
 		}
+	}
+	// Widening this list shows more of someone's finances to a public address.
+	want := []string{"add_entry", "delete_entry", "delete_installment", "list_categories", "list_methods", "month_summary"}
+	slices.Sort(reachable)
+	if !slices.Equal(reachable, want) {
+		t.Errorf("the chat reaches %v, want %v", reachable, want)
 	}
 }
 

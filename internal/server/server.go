@@ -120,9 +120,14 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 
-// Serve answers on ln until ctx ends, then lets running calls finish.
-func Serve(ctx context.Context, ln net.Listener, c *core.Core, hosts []string, log *slog.Logger) error {
-	srv := &http.Server{Handler: Handler(c, hosts, log), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second}
+// Door is one address and what answers there.
+type Door struct {
+	Listener net.Listener
+	Handler  http.Handler
+}
+
+// Serve answers on every door until ctx ends, then lets running calls finish.
+func Serve(ctx context.Context, c *core.Core, log *slog.Logger, doors ...Door) error {
 	go func() {
 		chores(ctx, c, log)
 		for {
@@ -134,16 +139,23 @@ func Serve(ctx context.Context, ln net.Listener, c *core.Core, hosts []string, l
 			}
 		}
 	}()
-	failed := make(chan error, 1)
-	go func() { failed <- srv.Serve(ln) }()
+	failed := make(chan error, len(doors))
+	servers := make([]*http.Server, len(doors))
+	for i, d := range doors {
+		servers[i] = &http.Server{Handler: d.Handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second}
+		go func() { failed <- servers[i].Serve(d.Listener) }()
+	}
+	var err error
 	select {
-	case err := <-failed:
-		return err
+	case err = <-failed:
 	case <-ctx.Done():
 	}
 	stop, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	return srv.Shutdown(stop)
+	for _, s := range servers {
+		err = errors.Join(err, s.Shutdown(stop))
+	}
+	return err
 }
 
 func untilNextHour(now time.Time) time.Duration {
