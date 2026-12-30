@@ -28,8 +28,8 @@ jobs:
           docker compose restart app
           docker compose up --wait --wait-timeout 60
           docker compose exec -T app fin category ls | grep Food
-          test "$(docker compose port app 8788)" = 127.0.0.1:8788
+          # All that is published. A second line here would be a port nobody meant to open.
+          test "$(docker port "$(docker compose ps -q app)")" = "8788/tcp -> 127.0.0.1:8788"
           curl -fsS http://127.0.0.1:8788/healthz
-          test -z "$(docker compose port app 8789 2>/dev/null)"
       - if: failure()
         run: docker compose logs
