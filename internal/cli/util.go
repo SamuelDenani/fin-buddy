@@ -13,9 +13,12 @@ import (
 
 const dateLayout = "2006-01-02"
 
-func today() string { return time.Now().Format(dateLayout) }
+// clock is replaced in tests.
+var clock = time.Now
 
-func currentMonth() string { return time.Now().Format("2006-01") }
+func today() string { return clock().Format(dateLayout) }
+
+func currentMonth() string { return clock().Format("2006-01") }
 
 // monthBounds returns inclusive YYYY-MM-DD string bounds for a month. The upper
 // bound "-31" is safe for lexicographic comparison of zero-padded dates.
