@@ -50,6 +50,9 @@ func budgetSetCmd() *cobra.Command {
 			if err := complete("Set budget", fields); err != nil {
 				return err
 			}
+			if month == "" && monthV == currentMonth() {
+				monthV = "" // left for the core, whose clock decides
+			}
 			amt, err := decimal(amountV)
 			if err != nil {
 				return err

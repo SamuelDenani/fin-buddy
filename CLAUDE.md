@@ -49,6 +49,8 @@ and cannot import `internal/store`, which a test enforces.
 - Amounts enter the core as decimal text (`"32.50"`). `inputCurrencyCents` is a
   keyboard habit and stays in the CLI.
 - Categories and payment methods go by name, never by id.
+- `internal/server` serves the core over HTTP and `internal/remote` is a Caller
+  that uses it. A repeated write with the same `Idempotency-Key` happens once.
 - `internal/cli/testdata/session.golden` records what a long session prints.
   Update it (`go test ./internal/cli -run Session -update`) only when the
   output is meant to change, and read the diff.
@@ -162,6 +164,7 @@ recurring         (see Settings above)
 budgets           id, category_id, amount, month   UNIQUE(category_id, month)
 config            key, value
 events            id, at, actor, tool, target, before?, after?
+receipts          key, at, request, reply   -- first reply per Idempotency-Key
 ```
 
 Indexes: `transactions(date)`, `transactions(category_id)`,

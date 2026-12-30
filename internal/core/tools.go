@@ -1,7 +1,7 @@
 package core
 
-// Tools is every action there is. All of them are the owner's: what the chat
-// may do is not decided yet, so nothing names it.
+// Tools is every action there is. What the chat may do is not decided yet, so
+// nothing names it.
 func Tools() []Tool {
 	return []Tool{
 		define(Tool{Name: "add_entry", Description: "Record an expense or an income, in one go or in parcels on a credit card."}, addEntry),
@@ -19,7 +19,7 @@ func Tools() []Tool {
 		define(Tool{Name: "list_rules", Description: "List recurring rules.", ReadOnly: true}, listRules),
 		define(Tool{Name: "set_rule_active", Description: "Pause or resume a recurring rule."}, setRuleActive),
 		define(Tool{Name: "delete_rule", Description: "Delete a recurring rule and keep the entries it made."}, deleteRule),
-		define(Tool{Name: "run_rules", Description: "Record every occurrence due by today. Running it twice adds nothing."}, runRules),
+		define(Tool{Name: "run_rules", Description: "Record every occurrence due by today. Running it twice adds nothing.", Audience: []Actor{Owner, System}}, runRules),
 		define(Tool{Name: "count_due", Description: "Count the occurrences run_rules would record.", ReadOnly: true}, countDue),
 
 		define(Tool{Name: "list_categories", Description: "List categories, optionally only those that take one type of entry.", ReadOnly: true}, listCategories),

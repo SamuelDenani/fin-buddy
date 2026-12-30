@@ -6,6 +6,7 @@ package core
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,8 +23,9 @@ import (
 type Actor string
 
 const (
-	Owner Actor = "owner"
-	Chat  Actor = "chat"
+	Owner  Actor = "owner"
+	Chat   Actor = "chat"
+	System Actor = "system" // the server's own clock
 )
 
 // Tool is one action. Everything a door needs to offer it is here.
@@ -82,8 +84,16 @@ type door struct {
 }
 
 func (d door) Call(ctx context.Context, tool string, input json.RawMessage) (Reply, error) {
-	return d.core.call(ctx, tool, input, d.actor)
+	return d.core.call(ctx, tool, input, d.actor, "")
 }
+
+// Once is Call for a door that may deliver the same request twice: with the
+// same key, a write happens once and every repeat gets the first reply.
+func (c *Core) Once(ctx context.Context, actor Actor, key, tool string, input json.RawMessage) (Reply, error) {
+	return c.call(ctx, tool, input, actor, key)
+}
+
+const receiptLife = 30 * 24 * time.Hour
 
 // call is the state of one Call while its tool runs.
 type call struct {
@@ -94,7 +104,7 @@ type call struct {
 	readOnly bool
 }
 
-func (c *Core) call(ctx context.Context, name string, input json.RawMessage, actor Actor) (Reply, error) {
+func (c *Core) call(ctx context.Context, name string, input json.RawMessage, actor Actor, key string) (Reply, error) {
 	t, ok := c.tools[name]
 	// A tool the actor may not use looks the same as one that does not exist.
 	if !ok || !slices.Contains(t.Audience, actor) {
@@ -104,27 +114,58 @@ func (c *Core) call(ctx context.Context, name string, input json.RawMessage, act
 		return Reply{}, err
 	}
 
-	var summary string
-	var data any
+	var reply Reply
 	run := func(st *store.Store) error {
-		var err error
-		summary, data, err = t.run(&call{store: st, now: c.now(), actor: actor, tool: name, readOnly: t.ReadOnly}, input)
-		return err
+		in := &call{store: st, now: c.now(), actor: actor, tool: name, readOnly: t.ReadOnly}
+		summary, data, err := t.run(in, input)
+		if err != nil {
+			return err
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return fmt.Errorf("encoding the reply of %s: %w", name, err)
+		}
+		reply = Reply{Summary: summary, Data: raw}
+		return nil
 	}
 	var err error
-	if t.ReadOnly {
+	switch {
+	case t.ReadOnly:
 		err = run(c.store)
-	} else {
+	case key == "":
 		err = c.store.InTx(run)
+	default:
+		err = c.store.InTx(func(st *store.Store) error { return c.once(st, key, name, input, actor, &reply, run) })
 	}
 	if err != nil {
 		return Reply{}, classify(err)
 	}
-	raw, err := json.Marshal(data)
+	return reply, nil
+}
+
+// once runs a write unless its key has a receipt. The receipt is saved in the
+// write's own transaction, so there is never one without the other.
+func (c *Core) once(st *store.Store, key, tool string, input json.RawMessage, actor Actor, reply *Reply, run func(*store.Store) error) error {
+	request := fmt.Sprintf("%s %s %x", actor, tool, sha256.Sum256(input))
+	old, found, err := st.GetReceipt(key)
 	if err != nil {
-		return Reply{}, fmt.Errorf("encoding the reply of %s: %w", name, err)
+		return err
 	}
-	return Reply{Summary: summary, Data: raw}, nil
+	if found {
+		if old.Request != request {
+			return refused("this idempotency key was already used for something else")
+		}
+		return json.Unmarshal([]byte(old.Reply), reply)
+	}
+	if err := run(st); err != nil {
+		return err
+	}
+	raw, err := json.Marshal(reply)
+	if err != nil {
+		return err
+	}
+	now := c.now()
+	return st.SaveReceipt(store.Receipt{Key: key, At: now.Unix(), Request: request, Reply: string(raw)}, now.Add(-receiptLife).Unix())
 }
 
 func (c *call) today() string { return c.now.Format(dates.Layout) }
@@ -222,8 +263,8 @@ const (
 )
 
 type Error struct {
-	Code    Code
-	Message string
+	Code    Code   `json:"code"`
+	Message string `json:"message"`
 }
 
 func (e *Error) Error() string { return e.Message }

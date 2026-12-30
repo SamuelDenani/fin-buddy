@@ -42,6 +42,7 @@ func mustFin(t *testing.T, args ...string) string {
 func newLedger(t *testing.T) {
 	t.Helper()
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("FIN_SERVER", "")
 	mustFin(t, "method", "add", "-n", "Card", "-k", "credit")
 	mustFin(t, "category", "add", "-n", "Food")
 	mustFin(t, "category", "add", "-n", "Salary", "--kind", "income")

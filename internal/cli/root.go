@@ -10,6 +10,7 @@ import (
 
 	"github.com/SamuelDenani/fin-buddy/internal/config"
 	"github.com/SamuelDenani/fin-buddy/internal/core"
+	"github.com/SamuelDenani/fin-buddy/internal/remote"
 	"github.com/SamuelDenani/fin-buddy/internal/tui"
 )
 
@@ -23,6 +24,9 @@ type App struct {
 
 var app *App
 
+// started is set once cobra has accepted the command line.
+var started bool
+
 // clock is replaced in tests.
 var clock = time.Now
 
@@ -30,7 +34,7 @@ var clock = time.Now
 // which the root's persistent pre-run fills in, so every command sees an
 // identical environment.
 func newRoot() *cobra.Command {
-	app = nil
+	app, started = nil, false
 	var asJSON bool
 	root := &cobra.Command{
 		Use:           "fin",
@@ -38,11 +42,15 @@ func newRoot() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
-			c, err := core.Open(clock)
+			started = true
+			if cmd.Name() == "serve" {
+				return nil
+			}
+			caller, closer, err := connect()
 			if err != nil {
 				return err
 			}
-			app = &App{Caller: c.As(core.Owner), JSON: asJSON, close: c.Close}
+			app = &App{Caller: caller, JSON: asJSON, close: closer}
 			values, err := core.Do[map[string]string](cmd.Context(), app, "get_config", core.None{})
 			if err != nil {
 				return err
@@ -74,8 +82,24 @@ func newRoot() *cobra.Command {
 		newDiagCmd(),
 		newInvoiceCmd(),
 		newAuditCmd(),
+		newServeCmd(),
 	)
 	return root
+}
+
+// connect returns the core behind FIN_SERVER, or the one over the local
+// database when it is unset. There is no falling back from one to the other: a
+// second ledger born while offline would be worse than an error.
+func connect() (core.Caller, func() error, error) {
+	if address := os.Getenv("FIN_SERVER"); address != "" {
+		c, err := remote.New(address)
+		return c, func() error { return nil }, err
+	}
+	c, err := core.Open(clock)
+	if err != nil {
+		return nil, nil, err
+	}
+	return c.As(core.Owner), c.Close, nil
 }
 
 // run executes one command line. Cobra skips its post-run hook when a command
@@ -89,7 +113,7 @@ func run(args []string) error {
 		}
 	}()
 	err := root.Execute()
-	if err != nil && app == nil && !isCore(err) {
+	if err != nil && !started {
 		// Cobra checks the command, flags and arguments before the pre-run.
 		return usageError{err}
 	}
@@ -103,17 +127,13 @@ type usageError struct{ error }
 
 func (e usageError) Unwrap() error { return e.error }
 
-func isCore(err error) bool {
-	var e *core.Error
-	return errors.As(err, &e)
-}
-
 // Exit codes are part of what scripts and agents rely on.
 const (
 	exitFailure  = 1 // anything unexpected
 	exitUsage    = 2 // the command line or a value in it is wrong
 	exitNotFound = 3 // the name or id does not exist
 	exitRefused  = 4 // a rule of the ledger forbids it
+	exitOffline  = 5 // the server did not answer
 )
 
 // ExitCode maps an error from Execute to the process exit code.
@@ -125,10 +145,14 @@ func ExitCode(err error) int {
 	if errors.As(err, &usage) {
 		return exitUsage
 	}
+	var lost *remote.UnreachableError
+	if errors.As(err, &lost) {
+		return exitOffline
+	}
 	var e *core.Error
 	if errors.As(err, &e) {
 		switch e.Code {
-		case core.BadInput:
+		case core.BadInput, core.Unknown:
 			return exitUsage
 		case core.NotFound:
 			return exitNotFound

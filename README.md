@@ -99,6 +99,7 @@ fin sync                                               # materialize what's due
 | `diag` | `report`, `d` | local diagnostics |
 | `invoice` | `bill`, `inv` | open credit-card invoice preview |
 | `config` | `cfg` | app config |
+| `serve` | | serve the ledger to your other machines |
 
 Most flags have single-letter shorthands (`-a` amount, `-c` category, `-t`
 title, …). Where two collide, the primary keeps the letter and the other gets a
@@ -135,6 +136,30 @@ fin add expense -a 32,50 -c Food -t Takeout --json
 | `2` | wrong command line, or a value in it is invalid |
 | `3` | no such name or id |
 | `4` | a rule of the ledger forbids it (deleting one parcel, a category in use) |
+| `5` | the server did not answer |
+
+## One ledger, several machines
+
+`fin serve` puts the local database behind HTTP. Any other machine runs the same
+commands against it, `audit` included:
+
+```sh
+FIN_SERVER=https://fin.example.com fin add expense -a 32,50 -c Food -t Takeout
+```
+
+- Anyone who can reach the server can read and change everything. Keep it on a
+  private network, never on a public address.
+- Without `FIN_SERVER` nothing changes: `fin` uses its own database.
+- With it and no answer, `fin` fails and saves nothing locally, so there is
+  never a second ledger to merge.
+- The server records recurring entries as they come due, and keeps the last 14
+  daily copies in `backups/` next to the database.
+
+| Variable | Default | What |
+|---|---|---|
+| `FIN_ADDR` | `127.0.0.1:8788` | where it listens |
+| `FIN_HOSTS` | none | names it answers to besides `localhost`, comma-separated |
+| `FIN_TZ` | the machine's | time zone that decides which day it is |
 
 ## Stack
 
