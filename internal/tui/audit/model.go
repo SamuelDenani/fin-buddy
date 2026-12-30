@@ -1,8 +1,8 @@
 package audit
 
 import (
+	"github.com/SamuelDenani/fin-buddy/internal/core"
 	"github.com/SamuelDenani/fin-buddy/internal/insights"
-	"github.com/SamuelDenani/fin-buddy/internal/store"
 	"github.com/charmbracelet/bubbles/table"
 )
 
@@ -43,7 +43,7 @@ const (
 // Model is the Bubble Tea model for fin audit. All fields are unexported;
 // callers interact through Init/Update/View only.
 type Model struct {
-	st    *store.Store
+	core  core.Caller
 	month string // YYYY-MM; the shared current-month state
 	today string // YYYY-MM-DD
 	opts  Options

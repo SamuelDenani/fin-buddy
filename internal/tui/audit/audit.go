@@ -1,12 +1,13 @@
 package audit
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
 
+	"github.com/SamuelDenani/fin-buddy/internal/core"
 	"github.com/SamuelDenani/fin-buddy/internal/insights"
-	"github.com/SamuelDenani/fin-buddy/internal/store"
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -23,9 +24,9 @@ type Options struct {
 }
 
 // New constructs the audit model for a given month.
-func New(st *store.Store, month, today string, opts Options) Model {
+func New(c core.Caller, month, today string, opts Options) Model {
 	return Model{
-		st:         st,
+		core:       c,
 		month:      month,
 		today:      today,
 		opts:       opts,
@@ -35,7 +36,7 @@ func New(st *store.Store, month, today string, opts Options) Model {
 }
 
 func (m Model) Init() tea.Cmd {
-	return loadDataCmd(m.st, m.month, effectiveToday(m.month, m.today))
+	return loadDataCmd(m.core, m.month)
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -111,14 +112,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case key.Matches(msg, defaultKeyMap.Left):
 			m.month = prevMonth(m.month)
 			m.resetForMonthChange()
-			return m, loadDataCmd(m.st, m.month, effectiveToday(m.month, m.today))
+			return m, loadDataCmd(m.core, m.month)
 
 		case key.Matches(msg, defaultKeyMap.Right):
 			next := nextMonth(m.month)
 			if next <= m.today[:7] {
 				m.month = next
 				m.resetForMonthChange()
-				return m, loadDataCmd(m.st, m.month, effectiveToday(m.month, m.today))
+				return m, loadDataCmd(m.core, m.month)
 			}
 			return m, nil
 
@@ -175,13 +176,13 @@ func (m *Model) resetForMonthChange() {
 }
 
 // refreshTxTable rebuilds the transactions table for the current month and day
-// filter. A store failure is surfaced through dataErr instead of silently
+// filter. A failure is surfaced through dataErr instead of silently
 // leaving an empty table that looks like a month with no transactions.
 func (m *Model) refreshTxTable() {
 	if m.data == nil {
 		return
 	}
-	t, err := buildTxTableFromStore(m.st, *m.data, m.txDayFilter)
+	t, err := buildTxTable(m.core, *m.data, m.txDayFilter)
 	if err != nil {
 		m.dataErr = err
 		return
@@ -269,19 +270,12 @@ func nextMonth(month string) string {
 	return t.AddDate(0, 1, 0).Format("2006-01")
 }
 
-func effectiveToday(month, realToday string) string {
-	if len(realToday) < 7 {
-		return realToday
+// loadDataCmd loads the month's data in the background.
+func loadDataCmd(c core.Caller, month string) tea.Cmd {
+	return func() tea.Msg {
+		res, err := core.Do[insights.MonthData](context.Background(), c, "month_data", core.OfMonth{Month: month})
+		return dataLoadedMsg{data: res.Data, err: err, month: month}
 	}
-	if month == realToday[:7] {
-		return realToday
-	}
-	t, err := time.Parse("2006-01", month)
-	if err != nil {
-		return realToday
-	}
-	lastDay := time.Date(t.Year(), t.Month()+1, 0, 0, 0, 0, 0, time.UTC)
-	return lastDay.Format("2006-01-02")
 }
 
 func fetchAICmd(fn AIFetch, md insights.MonthData, ins []insights.Insight, month string) tea.Cmd {

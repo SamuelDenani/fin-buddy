@@ -13,7 +13,7 @@ import (
 )
 
 func (s *Store) CreateRecurring(r model.Recurring) (int64, error) {
-	res, err := s.DB.Exec(
+	res, err := s.q().Exec(
 		`INSERT INTO recurring(type, amount, category_id, method_id, title, note, frequency,
 		   day_of_month, day_of_week, month_of_year, start_date, end_date, active, last_materialized, created_at)
 		 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
@@ -63,7 +63,7 @@ func (s *Store) ListRecurring(includeInactive bool) ([]model.Recurring, error) {
 		q += " WHERE active = 1"
 	}
 	q += " ORDER BY id"
-	rows, err := s.DB.Query(q)
+	rows, err := s.q().Query(q)
 	if err != nil {
 		return nil, fmt.Errorf("listing recurring rules: %w", err)
 	}
@@ -80,7 +80,7 @@ func (s *Store) ListRecurring(includeInactive bool) ([]model.Recurring, error) {
 }
 
 func (s *Store) GetRecurring(id int64) (model.Recurring, error) {
-	row := s.DB.QueryRow(recurringSelect+" WHERE id = ?", id)
+	row := s.q().QueryRow(recurringSelect+" WHERE id = ?", id)
 	r, err := scanRecurring(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, fmt.Errorf("recurring rule #%d: %w", id, ErrNotFound)
@@ -89,7 +89,7 @@ func (s *Store) GetRecurring(id int64) (model.Recurring, error) {
 }
 
 func (s *Store) SetRecurringActive(id int64, active bool) error {
-	res, err := s.DB.Exec(`UPDATE recurring SET active = ? WHERE id = ?`, boolToInt(active), id)
+	res, err := s.q().Exec(`UPDATE recurring SET active = ? WHERE id = ?`, boolToInt(active), id)
 	if err != nil {
 		return fmt.Errorf("updating recurring rule: %w", err)
 	}
@@ -102,22 +102,21 @@ func (s *Store) SetRecurringActive(id int64, active bool) error {
 // DeleteRecurring removes a rule and keeps the transactions it generated, which
 // are detached from it first because they reference the rule.
 func (s *Store) DeleteRecurring(id int64) error {
-	tx, err := s.DB.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if _, err := tx.Exec(`UPDATE transactions SET recurring_id = NULL WHERE recurring_id = ?`, id); err != nil {
+	return s.InTx(func(s *Store) error { return s.deleteRecurring(id) })
+}
+
+func (s *Store) deleteRecurring(id int64) error {
+	if _, err := s.q().Exec(`UPDATE transactions SET recurring_id = NULL WHERE recurring_id = ?`, id); err != nil {
 		return fmt.Errorf("detaching transactions from recurring rule: %w", err)
 	}
-	res, err := tx.Exec(`DELETE FROM recurring WHERE id = ?`, id)
+	res, err := s.q().Exec(`DELETE FROM recurring WHERE id = ?`, id)
 	if err != nil {
 		return fmt.Errorf("deleting recurring rule: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return fmt.Errorf("recurring rule #%d: %w", id, ErrNotFound)
 	}
-	return tx.Commit()
+	return nil
 }
 
 // windowStart returns the first date to consider for a rule: the day after the
@@ -129,28 +128,10 @@ func windowStart(r model.Recurring) (string, error) {
 	return r.StartDate, nil
 }
 
-// Materialize generates every due transaction for active rules up to and
-// including today, then advances each rule's watermark. The UNIQUE constraint
-// on (recurring_id, occurrence_date) makes this idempotent: running twice never
+// MaterializeRule generates every due transaction of one active rule up to and
+// including today, then advances its watermark. The UNIQUE constraint on
+// (recurring_id, occurrence_date) makes this idempotent: running twice never
 // double-inserts. Returns the number of transactions actually inserted.
-func (s *Store) Materialize(today string) (int, error) {
-	rules, err := s.ListRecurring(false)
-	if err != nil {
-		return 0, err
-	}
-	inserted := 0
-	for _, r := range rules {
-		n, err := s.materializeRule(r, today)
-		inserted += n
-		if err != nil {
-			return inserted, err
-		}
-	}
-	return inserted, nil
-}
-
-// MaterializeRule materializes due occurrences for a single active rule. Used
-// right after creating a rule so only that rule's due rows appear, not others'.
 func (s *Store) MaterializeRule(id int64, today string) (int, error) {
 	r, err := s.GetRecurring(id)
 	if err != nil {
@@ -173,7 +154,7 @@ func (s *Store) materializeRule(r model.Recurring, today string) (int, error) {
 	}
 	inserted := 0
 	for _, occ := range occs {
-		res, err := s.DB.Exec(
+		res, err := s.q().Exec(
 			`INSERT INTO transactions(type, amount, category_id, method_id, title, note, date, recurring_id, occurrence_date, created_at)
 			 VALUES(?,?,?,?,?,?,?,?,?,?)
 			 ON CONFLICT(recurring_id, occurrence_date) DO NOTHING`,
@@ -186,7 +167,7 @@ func (s *Store) materializeRule(r model.Recurring, today string) (int, error) {
 			inserted++
 		}
 	}
-	if _, err := s.DB.Exec(`UPDATE recurring SET last_materialized = ? WHERE id = ?`, today, r.ID); err != nil {
+	if _, err := s.q().Exec(`UPDATE recurring SET last_materialized = ? WHERE id = ?`, today, r.ID); err != nil {
 		return inserted, fmt.Errorf("advancing watermark for rule #%d: %w", r.ID, err)
 	}
 	return inserted, nil

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -17,7 +18,43 @@ var migrations embed.FS
 
 // Store wraps the SQLite connection.
 type Store struct {
-	DB *sql.DB
+	DB   *sql.DB
+	path string
+	tx   *sql.Tx // set only on the Store that InTx hands out
+}
+
+type querier interface {
+	Exec(query string, args ...any) (sql.Result, error)
+	Query(query string, args ...any) (*sql.Rows, error)
+	QueryRow(query string, args ...any) *sql.Row
+}
+
+func (s *Store) q() querier {
+	if s.tx != nil {
+		return s.tx
+	}
+	return s.DB
+}
+
+// InTx runs fn against a Store bound to one database transaction, committed
+// only when fn returns nil. Inside another InTx it joins the outer transaction,
+// so store methods that need atomicity can be combined.
+func (s *Store) InTx(fn func(*Store) error) error {
+	if s.tx != nil {
+		return fn(s)
+	}
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return fmt.Errorf("beginning transaction: %w", err)
+	}
+	defer tx.Rollback()
+	if err := fn(&Store{DB: s.DB, path: s.path, tx: tx}); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("committing: %w", err)
+	}
+	return nil
 }
 
 // DefaultPath returns the on-disk DB location, honoring XDG_DATA_HOME.
@@ -52,11 +89,14 @@ func OpenAt(path string) (*Store, error) {
 	// WAL lets an external reader (e.g. a DB browser) and fin work concurrently
 	// without "database is locked"; busy_timeout makes writers wait briefly
 	// instead of failing immediately. journal_mode=WAL persists in the file.
-	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)")
+	// _txlock=immediate takes the write lock when a transaction begins: one that
+	// starts by reading would otherwise fail, not wait, if another process wrote
+	// in between.
+	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_txlock=immediate")
 	if err != nil {
 		return nil, fmt.Errorf("opening db: %w", err)
 	}
-	s := &Store{DB: db}
+	s := &Store{DB: db, path: path}
 	if err := s.migrate(); err != nil {
 		db.Close()
 		return nil, err
@@ -65,6 +105,15 @@ func OpenAt(path string) (*Store, error) {
 }
 
 func (s *Store) Close() error { return s.DB.Close() }
+
+// backup copies the database next to itself before a migration touches it.
+func (s *Store) backup(version int) error {
+	dest := fmt.Sprintf("%s.v%d-%s.bak", s.path, version, time.Now().Format("20060102-150405"))
+	if _, err := s.DB.Exec("VACUUM INTO ?", dest); err != nil {
+		return fmt.Errorf("backing up before migrating: %w", err)
+	}
+	return nil
+}
 
 // migrate applies any embedded migrations whose ordinal exceeds user_version.
 func (s *Store) migrate() error {
@@ -82,6 +131,12 @@ func (s *Store) migrate() error {
 		names = append(names, e.Name())
 	}
 	sort.Strings(names)
+
+	if version > 0 && version < len(names) {
+		if err := s.backup(version); err != nil {
+			return err
+		}
+	}
 
 	for i, name := range names {
 		ord := i + 1

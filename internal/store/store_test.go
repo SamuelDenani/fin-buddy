@@ -33,8 +33,8 @@ func TestOpenMigratesAndIsIdempotent(t *testing.T) {
 	if err := s.DB.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 1 {
-		t.Errorf("user_version = %d, want 1", version)
+	if version != 2 {
+		t.Errorf("user_version = %d, want 2", version)
 	}
 	s.Close()
 
@@ -47,7 +47,7 @@ func TestOpenMigratesAndIsIdempotent(t *testing.T) {
 	if err := s2.DB.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		t.Fatalf("read user_version after reopen: %v", err)
 	}
-	if version != 1 {
-		t.Errorf("after reopen user_version = %d, want 1", version)
+	if version != 2 {
+		t.Errorf("after reopen user_version = %d, want 2", version)
 	}
 }

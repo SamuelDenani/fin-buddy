@@ -9,10 +9,8 @@ import (
 	"github.com/charmbracelet/huh"
 	"github.com/spf13/cobra"
 
-	"github.com/SamuelDenani/fin-buddy/internal/insights"
+	"github.com/SamuelDenani/fin-buddy/internal/core"
 	"github.com/SamuelDenani/fin-buddy/internal/model"
-	"github.com/SamuelDenani/fin-buddy/internal/money"
-	"github.com/SamuelDenani/fin-buddy/internal/tui"
 )
 
 const (
@@ -78,14 +76,13 @@ func addTxCmd(txType model.TxType) *cobra.Command {
 			if e.Freq == "" {
 				e.Freq = string(model.Monthly)
 			}
-			centsMode := app.Cfg.InputCentsMode()
 
 			// Infer the plan from flags. Any recurring sub-flag implies recurring.
 			recFlags := recurringFlag || cmd.Flags().Changed("freq") ||
 				cmd.Flags().Changed("day") || cmd.Flags().Changed("month") || cmd.Flags().Changed("end")
 			instFlags := allowInstallment && cmd.Flags().Changed("parcels")
 			if recFlags && instFlags {
-				return fmt.Errorf("a transaction is either an installment or recurring, not both")
+				return core.Invalid("a transaction is either an installment or recurring, not both")
 			}
 			e.Plan = planOneOff
 			switch {
@@ -100,15 +97,15 @@ func addTxCmd(txType model.TxType) *cobra.Command {
 			}
 
 			if miss := missingFor(e); len(miss) > 0 {
-				if !tui.IsInteractive() {
-					return fmt.Errorf("missing required flag(s): %s (no terminal available for interactive entry)",
+				if !interactive() {
+					return core.Invalid("missing required flag(s): %s (no terminal available for interactive entry)",
 						strings.Join(miss, " "))
 				}
-				if err := runEntryForm(&e, txType, centsMode); err != nil {
+				if err := runEntryForm(&e, txType); err != nil {
 					return err
 				}
 			}
-			return createFromEntry(e, txType, centsMode)
+			return createFromEntry(cmd, e, txType)
 		},
 	}
 	c.Flags().StringVarP(&e.Amount, "amount", "a", "", "amount (installment total when --parcels is set)")
@@ -132,28 +129,21 @@ func addTxCmd(txType model.TxType) *cobra.Command {
 // guardEntry fails fast on conditions a form could not recover from.
 func guardEntry(e entry, txType model.TxType) error {
 	if e.Category == "" {
-		cats, err := categoriesForType(app.Store, txType)
+		cats, err := categoriesFor(txType)
 		if err != nil {
 			return err
 		}
 		if len(cats) == 0 {
-			kind := "expense"
-			if txType == model.Income {
-				kind = "income"
-			}
-			return fmt.Errorf("no %s categories yet — create one with `fin category add --kind %s`", kind, kind)
+			return core.Invalid("no %s categories yet — create one with `fin category add --kind %s`", txType, txType)
 		}
 	}
 	if e.Plan == planInstallment {
-		ok, err := hasCreditMethod(app.Store)
+		opts, err := creditOptions()
 		if err != nil {
 			return err
 		}
-		if !ok {
-			return fmt.Errorf("no credit payment method — add one with `fin method add --kind credit`")
-		}
-		if txType != model.Expense {
-			return fmt.Errorf("installments apply to expenses only")
+		if len(opts) == 0 {
+			return core.Invalid("no credit payment method — add one with `fin method add --kind credit`")
 		}
 	}
 	return nil
@@ -191,21 +181,17 @@ func missingFor(e entry) []string {
 
 // runEntryForm shows the core fields plus a payment-plan selector; the
 // installment and recurring field groups reveal themselves based on the choice.
-func runEntryForm(e *entry, txType model.TxType, centsMode bool) error {
+func runEntryForm(e *entry, txType model.TxType) error {
 	allowInstallment := txType == model.Expense
-	catOpts, err := categoryOptionsFor(txType)(app.Store)
+	catOpts, err := categoryOptions(txType)()
 	if err != nil {
 		return err
 	}
-	methodOpts, err := methodOptionsWithNone(app.Store)
+	methodOpts, err := methodOptions()
 	if err != nil {
 		return err
 	}
-	creditOpts, err := creditMethodOptions(app.Store)
-	if err != nil {
-		return err
-	}
-	fOpts, err := freqOptions(app.Store)
+	creditOpts, err := creditOptions()
 	if err != nil {
 		return err
 	}
@@ -220,7 +206,7 @@ func runEntryForm(e *entry, txType model.TxType, centsMode bool) error {
 	}
 
 	main := huh.NewGroup(
-		huh.NewInput().Title("Amount").Value(&e.Amount).Validate(amountValidator(centsMode)),
+		huh.NewInput().Title("Amount").Value(&e.Amount).Validate(validateAmount),
 		huh.NewSelect[string]().Title("Category").Options(catOpts...).Value(&e.Category),
 		huh.NewInput().Title("Title").Value(&e.Title).Validate(nonEmpty("title")),
 		huh.NewSelect[string]().Title("Payment plan").Options(planOpts...).Value(&e.Plan),
@@ -238,7 +224,7 @@ func runEntryForm(e *entry, txType model.TxType, centsMode bool) error {
 		}),
 	).WithHideFunc(func() bool { return e.Plan != planInstallment })
 	recGroup := huh.NewGroup(
-		huh.NewSelect[string]().Title("Frequency").Options(fOpts...).Value(&e.Freq),
+		huh.NewSelect[string]().Title("Frequency").Options(huh.NewOptions("monthly", "weekly", "yearly")...).Value(&e.Freq),
 		huh.NewInput().Title("Day (1-31; or 0-6 for weekly)").Value(&e.Day).Validate(func(s string) error {
 			if e.Plan != planRecurring {
 				return nil
@@ -255,172 +241,52 @@ func runEntryForm(e *entry, txType model.TxType, centsMode bool) error {
 	return huh.NewForm(main, cardGroup, instGroup, recGroup, extra).Run()
 }
 
-func createFromEntry(e entry, txType model.TxType, centsMode bool) error {
-	amt, err := parseAmount(e.Amount, centsMode)
+func createFromEntry(cmd *cobra.Command, e entry, txType model.TxType) error {
+	amount, err := decimal(e.Amount)
 	if err != nil {
 		return err
 	}
-	if err := validateDate(e.Date); err != nil {
-		return err
-	}
-	cat, err := app.Store.GetCategoryByName(e.Category)
-	if err != nil {
-		return err
-	}
-	if err := requireCategoryFor(cat, txType); err != nil {
-		return err
+	if e.Plan == planRecurring {
+		return createRule(cmd, e, txType, amount)
 	}
 
-	switch e.Plan {
-	case planInstallment:
-		return createInstallmentEntry(e, txType, amt, cat.ID)
-	case planRecurring:
-		return createRecurringEntry(e, txType, amt, cat.ID)
-	default:
-		return createOneOff(e, txType, amt, cat.ID)
+	in := core.AddEntry{
+		Type: txType, Amount: amount, Category: e.Category,
+		Title: e.Title, Note: e.Note, Date: e.Date, Method: &e.Card,
 	}
-}
-
-func createOneOff(e entry, txType model.TxType, amt money.Money, categoryID int64) error {
-	tx := model.Transaction{
-		Type: txType, Amount: amt, CategoryID: categoryID,
-		Title: e.Title, Note: e.Note, Date: e.Date,
-	}
-	if e.Card != "" {
-		m, err := app.Store.GetPaymentMethodByName(e.Card)
+	if e.Plan == planInstallment {
+		n, err := strconv.Atoi(strings.TrimSpace(e.Parcels))
 		if err != nil {
-			return err
+			return core.Invalid("parcels must be a positive integer")
 		}
-		tx.MethodID = &m.ID
+		in.Parcels = &n
+		if e.CreditCard != "" {
+			in.Method = &e.CreditCard
+		}
 	}
-	id, err := app.Store.CreateTransaction(tx)
-	if err != nil {
-		return err
-	}
-	use := "expense"
-	if txType == model.Income {
-		use = "income"
-	}
-	fmt.Printf("added %s #%d: %s — %s [%s]\n", use, id, amt.String(), e.Title, e.Category)
-	if txType == model.Expense {
-		maybeBudgetAlert(e.Category, categoryID, e.Date)
-	}
-	return nil
-}
-
-func createInstallmentEntry(e entry, txType model.TxType, amt money.Money, categoryID int64) error {
-	if txType != model.Expense {
-		return fmt.Errorf("installments apply to expenses only")
-	}
-	n, err := strconv.Atoi(strings.TrimSpace(e.Parcels))
-	if err != nil || n < 1 {
-		return fmt.Errorf("parcels must be a positive integer")
-	}
-	cardName := e.CreditCard
-	if cardName == "" {
-		cardName = e.Card
-	}
-	if cardName == "" {
-		return fmt.Errorf("installments require a credit card (--card)")
-	}
-	m, err := app.Store.GetPaymentMethodByName(cardName)
-	if err != nil {
-		return err
-	}
-	if m.Kind != model.KindCredit {
-		return fmt.Errorf("payment method %q is not a credit card", cardName)
-	}
-	id, err := app.Store.CreateInstallment(model.Installment{
-		Total: amt, NParcels: n, CategoryID: categoryID, MethodID: m.ID,
-		Title: e.Title, Note: e.Note, StartDate: e.Date,
+	return call(cmd, "add_entry", in, func(r core.Result[core.Added]) {
+		fmt.Println(r.Summary)
+		if r.Data.Alert != "" {
+			fmt.Fprintln(os.Stderr, "• "+r.Data.Alert)
+		}
 	})
-	if err != nil {
-		return err
-	}
-	fmt.Printf("created installment #%d: %s in %dx on %s (first parcel %s)\n", id, amt.String(), n, cardName, e.Date)
-	return nil
 }
 
-func createRecurringEntry(e entry, txType model.TxType, amt money.Money, categoryID int64) error {
-	r := model.Recurring{
-		Type: txType, Amount: amt, CategoryID: categoryID,
-		Title: e.Title, Note: e.Note, Frequency: model.Frequency(strings.TrimSpace(e.Freq)),
-		StartDate: e.Date, Active: true,
-	}
-	dayN, err := strconv.Atoi(strings.TrimSpace(e.Day))
+func createRule(cmd *cobra.Command, e entry, txType model.TxType, amount string) error {
+	day, err := strconv.Atoi(strings.TrimSpace(e.Day))
 	if err != nil {
-		return fmt.Errorf("day must be an integer")
+		return core.Invalid("day must be an integer")
 	}
-	switch r.Frequency {
-	case model.Monthly:
-		if dayN < 1 || dayN > 31 {
-			return fmt.Errorf("monthly day must be 1..31")
-		}
-		r.DayOfMonth = &dayN
-	case model.Weekly:
-		if dayN < 0 || dayN > 6 {
-			return fmt.Errorf("weekly day must be 0 (Sun)..6 (Sat)")
-		}
-		r.DayOfWeek = &dayN
-	case model.Yearly:
-		if dayN < 1 || dayN > 31 {
-			return fmt.Errorf("yearly day must be 1..31")
-		}
-		r.DayOfMonth = &dayN
-		moy, err := yearlyMonth(e.Month, e.Date)
+	in := core.AddRule{
+		Type: txType, Amount: amount, Category: e.Category, Title: e.Title, Note: e.Note, Method: &e.Card,
+		Frequency: model.Frequency(strings.TrimSpace(e.Freq)), Day: day, Start: e.Date, End: e.End,
+	}
+	if e.Month != "" {
+		month, err := strconv.Atoi(e.Month)
 		if err != nil {
-			return err
+			return core.Invalid("month must be 1..12")
 		}
-		r.MonthOfYear = &moy
-	default:
-		return fmt.Errorf("frequency must be monthly, weekly, or yearly")
+		in.Month = &month
 	}
-	if strings.TrimSpace(e.End) != "" {
-		if err := validateDate(e.End); err != nil {
-			return err
-		}
-		end := e.End
-		r.EndDate = &end
-	}
-	if e.Card != "" {
-		m, err := app.Store.GetPaymentMethodByName(e.Card)
-		if err != nil {
-			return err
-		}
-		r.MethodID = &m.ID
-	}
-
-	id, err := app.Store.CreateRecurring(r)
-	if err != nil {
-		return err
-	}
-	// Surface this rule's already-due occurrences right away (idempotent).
-	// Scoped to the new rule so other rules aren't materialized as a side effect.
-	n, err := app.Store.MaterializeRule(id, today())
-	if err != nil {
-		return err
-	}
-	if n > 0 {
-		fmt.Printf("created recurring rule #%d (%s %s); materialized %d due now\n", id, r.Frequency, amt.String(), n)
-	} else {
-		fmt.Printf("created recurring rule #%d (%s %s) — occurrences appear via `fin sync`\n", id, r.Frequency, amt.String())
-	}
-	return nil
-}
-
-// maybeBudgetAlert prints an honest stderr warning when this expense leaves its
-// category at or past the configured budget threshold for the month.
-func maybeBudgetAlert(category string, categoryID int64, date string) {
-	th := app.Cfg.BudgetAlertThreshold()
-	if th <= 0 || len(date) < 7 {
-		return
-	}
-	month := date[:7]
-	budget, actual, ok, err := app.Store.CategoryBudgetActual(categoryID, month)
-	if err != nil || !ok {
-		return
-	}
-	if msg := insights.BudgetAlert(category, month, budget, actual, th); msg != nil {
-		fmt.Fprintln(os.Stderr, "• "+*msg)
-	}
+	return tell(cmd, "add_rule", in)
 }

@@ -1,0 +1,500 @@
+# Setup. Arguments are separated by |
+$ fin method|add|-n|Card|-k|credit|--closing|14|--due|21
+created payment method "Card" (#1)
+$ fin method|add|-n|Old Card|-k|credit
+created payment method "Old Card" (#2)
+$ fin method|add|-n|Wallet|-k|cash
+created payment method "Wallet" (#3)
+$ fin method|add|-n|Pix|-k|pix
+created payment method "Pix" (#4)
+$ fin method|add|-n|Bad|-k|pix|--closing|3
+error: closing/due days only apply to credit methods
+$ fin method|add|-n|Bad|-k|credit|--closing|40
+error: closing day must be 1..31
+$ fin method|add|-n|Bad|-k|cheque
+error: creating payment method: constraint failed: CHECK constraint failed: kind IN ('cash','debit','pix','credit') (275)
+$ fin method|add|-n|Card|-k|credit
+error: creating payment method: constraint failed: UNIQUE constraint failed: payment_methods.name (2067)
+$ fin method|add
+error: missing required flag(s): --name --kind (no terminal available for interactive entry)
+$ fin category|add|-n|Food
+created category "Food" (#1)
+$ fin category|add|-n|Home|-k|expense
+created category "Home" (#2)
+$ fin category|add|-n|Salary|-k|income
+created category "Salary" (#3)
+$ fin category|add|-n|Mixed|-k|both
+created category "Mixed" (#4)
+$ fin category|add|-n|Bad|-k|nope
+error: creating category: constraint failed: CHECK constraint failed: kind IN ('expense','income','both') (275)
+$ fin category|add|-n|Food
+error: creating category: constraint failed: UNIQUE constraint failed: categories.name (2067)
+$ fin category|ls
+ID  NAME    KIND
+1   Food    expense
+2   Home    expense
+4   Mixed   both
+3   Salary  income
+$ fin method|ls
+ID  NAME      KIND    CLOSE  DUE  ACTIVE
+1   Card      credit  14     21   yes
+2   Old Card  credit  -      -    yes
+4   Pix       pix     -      -    yes
+3   Wallet    cash    -      -    yes
+# One-off
+$ fin add|expense|-a|32,50|-c|Food|-t|Takeout|--card|Card|-d|2026-05-02
+added expense #1: R$ 32,50 — Takeout [Food]
+$ fin add|expense|-a|1.234,56|-c|Home|-t|Sofa|-n|blue one|-d|2026-05-03|--card|Wallet
+added expense #2: R$ 1.234,56 — Sofa [Home]
+$ fin add|expense|-a|10|-c|Food|-t|Today
+added expense #3: R$ 10,00 — Today [Food]
+$ fin add|income|-a|5000,00|-c|Salary|-t|Pay|-d|2026-05-05
+added income #4: R$ 5.000,00 — Pay [Salary]
+$ fin add|income|-a|50|-c|Mixed|-t|Gift|-d|2026-04-05
+added income #5: R$ 50,00 — Gift [Mixed]
+$ fin add|expense|-a|70|-c|Mixed|-t|April|-d|2026-04-06|--card|Pix
+added expense #6: R$ 70,00 — April [Mixed]
+$ fin add|expense|-a|1|-c|Salary|-t|x
+error: category "Salary" is income-only — not valid for an expense
+$ fin add|income|-a|1|-c|Food|-t|x
+error: category "Food" is expense-only — not valid for an income
+$ fin add|expense|-a|1|-c|Nope|-t|x
+error: category "Nope": not found
+$ fin add|expense|-a|1|-c|Food|-t|x|--card|Nope
+error: payment method "Nope": not found
+$ fin add|expense|-a|1|-c|Food|-t|x|-d|2026-02-30
+error: date must be YYYY-MM-DD: "2026-02-30"
+$ fin add|expense|-a|-1|-c|Food|-t|x
+error: negative amount "-1" not allowed
+$ fin add|expense|-a|1,234|-c|Food|-t|x
+error: too many decimal places in "1,234"
+$ fin add|expense|-a|0|-c|Food|-t|x
+error: amount must be greater than zero
+$ fin add|expense|-a|1
+error: missing required flag(s): --category --title (no terminal available for interactive entry)
+$ fin add|expense
+error: missing required flag(s): --amount --category --title (no terminal available for interactive entry)
+# Installments
+$ fin add|expense|-a|100,00|-c|Home|-t|Phone|--card|Card|--parcels|3|-d|2026-05-15
+created installment #1: R$ 100,00 in 3x on Card (first parcel 2026-05-15)
+$ fin add|expense|-a|90|-c|Home|-t|Lamp|-n|desk|--card|Old Card|-p|2|-d|2026-01-31
+created installment #2: R$ 90,00 in 2x on Old Card (first parcel 2026-01-31)
+$ fin add|expense|-a|90|-c|Home|-t|x|--card|Wallet|--parcels|2
+error: payment method "Wallet" is not a credit card
+$ fin add|expense|-a|90|-c|Home|-t|x|--card|Card|--parcels|0
+error: parcels must be a positive integer
+$ fin add|expense|-a|90|-c|Home|-t|x|--parcels|2
+error: missing required flag(s): --card (no terminal available for interactive entry)
+$ fin add|expense|-a|90|-c|Home|-t|x|--card|Card|--parcels|2|-r
+error: a transaction is either an installment or recurring, not both
+$ fin installment|ls
+ID  TITLE  TOTAL      PAID  CATEGORY  CARD
+1   Phone  R$ 100,00  0/3   Home      Card
+2   Lamp   R$ 90,00   0/2   Home      Old Card
+$ fin installment|show|1
+PARCEL  DATE        AMOUNT    STATUS
+1       2026-05-15  R$ 33,34  unpaid
+2       2026-06-15  R$ 33,33  unpaid
+3       2026-07-15  R$ 33,33  unpaid
+$ fin installment|show|99
+PARCEL  DATE  AMOUNT  STATUS
+$ fin installment|pay|1
+paid parcel 1 (R$ 33,34) of installment #1
+$ fin installment|edit|1|-t|130|-p|4
+updated installment #1: R$ 130,00 in 4x
+$ fin installment|show|1
+PARCEL  DATE        AMOUNT    STATUS
+1       2026-05-15  R$ 33,34  paid
+2       2026-06-15  R$ 32,22  unpaid
+3       2026-07-15  R$ 32,22  unpaid
+4       2026-08-15  R$ 32,22  unpaid
+$ fin installment|edit|1|-t|10
+error: paid parcels (R$ 33,34) exceed total (R$ 10,00)
+$ fin installment|edit|1|-p|0
+error: parcels must be a positive integer
+$ fin installment|edit|1|-t|0
+error: amount must be greater than zero
+$ fin installment|edit|99|-t|10
+error: installment #99: not found
+$ fin installment|pay|2
+paid parcel 1 (R$ 45,00) of installment #2
+$ fin installment|pay|2
+paid parcel 2 (R$ 45,00) of installment #2
+$ fin installment|pay|2
+error: installment #2: all parcels already paid
+$ fin installment|pay|99
+error: installment #99: not found
+$ fin installment|edit|2|-p|1
+error: cannot reduce to 1 parcels: 2 already paid
+$ fin installment|rm|99
+error: installment #99: not found
+$ fin installment|rm|x
+error: invalid id "x"
+$ fin installment|ls
+ID  TITLE  TOTAL      PAID  CATEGORY  CARD
+1   Phone  R$ 130,00  1/4   Home      Card
+2   Lamp   R$ 90,00   2/2   Home      Old Card
+# Recurring
+$ fin add|expense|-a|9,99|-c|Food|-t|Sub|--card|Card|-r|-f|monthly|--dy|11|-d|2026-03-01
+created recurring rule #1 (monthly R$ 9,99); materialized 3 due now
+$ fin add|expense|-a|20|-c|Food|-t|Weekly|-f|weekly|--day|1|-d|2026-05-10|-e|2026-05-31
+created recurring rule #2 (weekly R$ 20,00); materialized 2 due now
+$ fin add|expense|-a|300|-c|Home|-t|Tax|-f|yearly|--day|31|-m|2|-d|2025-01-01
+created recurring rule #3 (yearly R$ 300,00); materialized 2 due now
+$ fin add|income|-a|10|-c|Mixed|-t|Future|-r|--day|25|-d|2026-06-01
+created recurring rule #4 (monthly R$ 10,00) — occurrences appear via `fin sync`
+$ fin add|expense|-a|1|-c|Food|-t|x|-r
+error: missing required flag(s): --day (no terminal available for interactive entry)
+$ fin add|expense|-a|1|-c|Food|-t|x|-r|--day|32
+error: monthly day must be 1..31
+$ fin add|expense|-a|1|-c|Food|-t|x|-f|weekly|--day|7
+error: weekly day must be 0 (Sun)..6 (Sat)
+$ fin add|expense|-a|1|-c|Food|-t|x|-f|yearly|--day|1|-m|13
+error: month must be 1..12
+$ fin add|expense|-a|1|-c|Food|-t|x|-f|daily|--day|1
+error: frequency must be monthly, weekly, or yearly
+$ fin add|expense|-a|1|-c|Food|-t|x|-r|--day|y
+error: day must be an integer
+$ fin add|expense|-a|1|-c|Food|-t|x|-r|--day|1|-e|soon
+error: date must be YYYY-MM-DD: "soon"
+$ fin recurring|ls
+ID  TYPE     AMOUNT     TITLE   FREQ     WHEN       LAST        ACTIVE
+1   expense  R$ 9,99    Sub     monthly  day 11     2026-05-20  yes
+2   expense  R$ 20,00   Weekly  weekly   weekday 1  2026-05-20  yes
+3   expense  R$ 300,00  Tax     yearly   02-31      2026-05-20  yes
+4   income   R$ 10,00   Future  monthly  day 25     2026-05-20  yes
+$ fin recurring|pause|2
+paused recurring rule #2
+$ fin recurring|ls
+ID  TYPE     AMOUNT     TITLE   FREQ     WHEN    LAST        ACTIVE
+1   expense  R$ 9,99    Sub     monthly  day 11  2026-05-20  yes
+3   expense  R$ 300,00  Tax     yearly   02-31   2026-05-20  yes
+4   income   R$ 10,00   Future  monthly  day 25  2026-05-20  yes
+$ fin recurring|ls|-a
+ID  TYPE     AMOUNT     TITLE   FREQ     WHEN       LAST        ACTIVE
+1   expense  R$ 9,99    Sub     monthly  day 11     2026-05-20  yes
+2   expense  R$ 20,00   Weekly  weekly   weekday 1  2026-05-20  no
+3   expense  R$ 300,00  Tax     yearly   02-31      2026-05-20  yes
+4   income   R$ 10,00   Future  monthly  day 25     2026-05-20  yes
+$ fin recurring|resume|2
+resumed recurring rule #2
+$ fin recurring|pause|99
+error: recurring rule #99: not found
+$ fin sync
+up to date — nothing due
+$ fin sync
+up to date — nothing due
+$ fin recurring|rm|1
+deleted recurring rule #1
+$ fin recurring|rm|1
+error: recurring rule #1: not found
+$ fin recurring|ls|-a
+ID  TYPE     AMOUNT     TITLE   FREQ     WHEN       LAST        ACTIVE
+2   expense  R$ 20,00   Weekly  weekly   weekday 1  2026-05-20  yes
+3   expense  R$ 300,00  Tax     yearly   02-31      2026-05-20  yes
+4   income   R$ 10,00   Future  monthly  day 25     2026-05-20  yes
+# Listing and editing
+$ fin list
+ID  DATE        TYPE     AMOUNT        CATEGORY  TITLE        METHOD
+14  2026-08-15  expense  -R$ 32,22     Home      Phone (4/4)  Card
+13  2026-07-15  expense  -R$ 32,22     Home      Phone (3/4)  Card
+12  2026-06-15  expense  -R$ 32,22     Home      Phone (2/4)  Card
+3   2026-05-20  expense  -R$ 10,00     Food      Today        -
+19  2026-05-18  expense  -R$ 20,00     Food      Weekly       -
+7   2026-05-15  expense  -R$ 33,34     Home      Phone (1/4)  Card
+18  2026-05-11  expense  -R$ 20,00     Food      Weekly       -
+17  2026-05-11  expense  -R$ 9,99      Food      Sub          Card
+4   2026-05-05  income   R$ 5.000,00   Salary    Pay          -
+2   2026-05-03  expense  -R$ 1.234,56  Home      Sofa         Wallet
+1   2026-05-02  expense  -R$ 32,50     Food      Takeout      Card
+16  2026-04-11  expense  -R$ 9,99      Food      Sub          Card
+6   2026-04-06  expense  -R$ 70,00     Mixed     April        Pix
+5   2026-04-05  income   R$ 50,00      Mixed     Gift         -
+15  2026-03-11  expense  -R$ 9,99      Food      Sub          Card
+21  2026-02-28  expense  -R$ 300,00    Home      Tax          -
+11  2026-02-28  expense  -R$ 45,00     Home      Lamp (2/2)   Old Card
+10  2026-01-31  expense  -R$ 45,00     Home      Lamp (1/2)   Old Card
+20  2025-02-28  expense  -R$ 300,00    Home      Tax          -
+$ fin list|-m|2026-05
+ID  DATE        TYPE     AMOUNT        CATEGORY  TITLE        METHOD
+3   2026-05-20  expense  -R$ 10,00     Food      Today        -
+19  2026-05-18  expense  -R$ 20,00     Food      Weekly       -
+7   2026-05-15  expense  -R$ 33,34     Home      Phone (1/4)  Card
+18  2026-05-11  expense  -R$ 20,00     Food      Weekly       -
+17  2026-05-11  expense  -R$ 9,99      Food      Sub          Card
+4   2026-05-05  income   R$ 5.000,00   Salary    Pay          -
+2   2026-05-03  expense  -R$ 1.234,56  Home      Sofa         Wallet
+1   2026-05-02  expense  -R$ 32,50     Food      Takeout      Card
+$ fin list|-f|2026-05-01|-t|2026-05-10|--type|expense
+ID  DATE        TYPE     AMOUNT        CATEGORY  TITLE    METHOD
+2   2026-05-03  expense  -R$ 1.234,56  Home      Sofa     Wallet
+1   2026-05-02  expense  -R$ 32,50     Food      Takeout  Card
+$ fin list|-c|Food|-l|2
+ID  DATE        TYPE     AMOUNT     CATEGORY  TITLE   METHOD
+3   2026-05-20  expense  -R$ 10,00  Food      Today   -
+19  2026-05-18  expense  -R$ 20,00  Food      Weekly  -
+$ fin list|--cd|Card
+ID  DATE        TYPE     AMOUNT     CATEGORY  TITLE        METHOD
+14  2026-08-15  expense  -R$ 32,22  Home      Phone (4/4)  Card
+13  2026-07-15  expense  -R$ 32,22  Home      Phone (3/4)  Card
+12  2026-06-15  expense  -R$ 32,22  Home      Phone (2/4)  Card
+7   2026-05-15  expense  -R$ 33,34  Home      Phone (1/4)  Card
+17  2026-05-11  expense  -R$ 9,99   Food      Sub          Card
+1   2026-05-02  expense  -R$ 32,50  Food      Takeout      Card
+16  2026-04-11  expense  -R$ 9,99   Food      Sub          Card
+15  2026-03-11  expense  -R$ 9,99   Food      Sub          Card
+$ fin list|--ty|nope
+error: type must be 'income' or 'expense'
+$ fin list|-c|Nope
+error: category "Nope": not found
+$ fin list|-m|2026-13
+error: month must be YYYY-MM: "2026-13"
+$ fin list|-m|1999-01
+ID  DATE  TYPE  AMOUNT  CATEGORY  TITLE  METHOD
+$ fin tx|edit|1|-a|33|-t|Takeout again|-n|late|-d|2026-05-04|-c|Mixed
+updated transaction #1
+$ fin tx|edit|1|--card|
+updated transaction #1
+$ fin tx|edit|1|--card|Pix
+updated transaction #1
+$ fin tx|edit|1|-c|Salary
+error: category "Salary" is income-only — not valid for an expense
+$ fin tx|edit|1|-a|0
+error: amount must be greater than zero
+$ fin tx|edit|1|-d|x
+error: date must be YYYY-MM-DD: "x"
+$ fin tx|edit|7|-a|1
+error: transaction #7 is an installment parcel — edit it via `fin installment`
+$ fin tx|edit|999|-a|1
+error: transaction #999: not found
+$ fin tx|edit|abc
+error: invalid id "abc"
+$ fin tx|rm|7
+error: transaction #7 is an installment parcel — delete the whole purchase with `fin installment rm 1`
+$ fin tx|rm|3
+deleted transaction #3
+$ fin tx|rm|3
+error: transaction #3: not found
+$ fin list|-m|2026-05
+ID  DATE        TYPE     AMOUNT        CATEGORY  TITLE          METHOD
+19  2026-05-18  expense  -R$ 20,00     Food      Weekly         -
+7   2026-05-15  expense  -R$ 33,34     Home      Phone (1/4)    Card
+18  2026-05-11  expense  -R$ 20,00     Food      Weekly         -
+17  2026-05-11  expense  -R$ 9,99      Food      Sub            Card
+4   2026-05-05  income   R$ 5.000,00   Salary    Pay            -
+1   2026-05-04  expense  -R$ 33,00     Mixed     Takeout again  Pix
+2   2026-05-03  expense  -R$ 1.234,56  Home      Sofa           Wallet
+# Budgets
+$ fin budget|status
+no budgets set for 2026-05
+$ fin budget|set|-c|Food|-a|50
+budget for Food in 2026-05 set to R$ 50,00
+$ fin budget|set|-c|Home|-a|2000|-m|2026-05
+budget for Home in 2026-05 set to R$ 2.000,00
+$ fin budget|set|-c|Nope|-a|1
+error: category "Nope": not found
+$ fin budget|set|-c|Food
+error: missing required flag(s): --amount (no terminal available for interactive entry)
+$ fin budget|set|-c|Food|-a|1|-m|x
+error: month must be YYYY-MM: "x"
+$ fin budget|ls
+MONTH    CATEGORY  BUDGET
+2026-05  Food      R$ 50,00
+2026-05  Home      R$ 2.000,00
+$ fin budget|ls|-m|2026-04
+MONTH  CATEGORY  BUDGET
+$ fin budget|status|-m|2026-05
+Budget status — 2026-05
+CATEGORY  BUDGET       ACTUAL       REMAINING  STATUS
+Food      R$ 50,00     R$ 49,99     R$ 0,01    ok
+Home      R$ 2.000,00  R$ 1.267,90  R$ 732,10  ok
+$ fin add|expense|-a|1|-c|Food|-t|Snack
+• Over the Food budget for May — 101% used, R$ 0,99 past
+added expense #22: R$ 1,00 — Snack [Food]
+$ fin add|expense|-a|30|-c|Food|-t|Dinner
+• Over the Food budget for May — 161% used, R$ 30,99 past
+added expense #23: R$ 30,00 — Dinner [Food]
+$ fin add|expense|-a|1|-c|Home|-t|Nail
+added expense #24: R$ 1,00 — Nail [Home]
+$ fin config|set|budgetAlertThreshold|0
+budgetAlertThreshold = 0
+$ fin add|expense|-a|30|-c|Food|-t|Quiet
+added expense #25: R$ 30,00 — Quiet [Food]
+$ fin config|set|budgetAlertThreshold|x
+error: budgetAlertThreshold must be an integer 0..1000 (0 disables)
+# Reports
+$ fin diag
+Diagnostics — 2026-05
+
+Cashflow
+INCOME       EXPENSE      NET
+R$ 5.000,00  R$ 1.412,89  R$ 3.587,11
+
+Expenses by category
+CATEGORY  TOTAL        SHARE
+Home      R$ 1.268,90  90%
+Food      R$ 110,99    8%
+Mixed     R$ 33,00     2%
+
+Budget vs actual
+CATEGORY  BUDGET       ACTUAL       REMAINING  STATUS
+Food      R$ 50,00     R$ 110,99    -R$ 60,99  OVER
+Home      R$ 2.000,00  R$ 1.268,90  R$ 731,10  ok
+$ fin diag|-m|2026-04
+Diagnostics — 2026-04
+
+Cashflow
+INCOME    EXPENSE   NET
+R$ 50,00  R$ 79,99  -R$ 29,99
+
+Expenses by category
+CATEGORY  TOTAL     SHARE
+Mixed     R$ 70,00  88%
+Food      R$ 9,99   12%
+$ fin diag|-f|2026-04-01|-t|2026-05-31
+Diagnostics — 2026-04-01 … 2026-05-31
+
+Cashflow
+INCOME       EXPENSE      NET
+R$ 5.050,00  R$ 1.492,88  R$ 3.557,12
+
+Expenses by category
+CATEGORY  TOTAL        SHARE
+Home      R$ 1.268,90  85%
+Food      R$ 120,98    8%
+Mixed     R$ 103,00    7%
+$ fin diag|-f|2026-04-01
+error: provide both --from and --to, or use --month
+$ fin diag|-m|x
+error: month must be YYYY-MM: "x"
+$ fin invoice
+CARD  OPEN CYCLE               DUE         OPEN TOTAL
+Card  2026-05-15 → 2026-06-14  2026-06-21  R$ 33,34
+total open across cards: R$ 33,34
+$ fin invoice|--card|Card
+Open invoice — Card (closes 2026-06-14, due 2026-06-21)
+ID  DATE        AMOUNT    CATEGORY  TITLE
+7   2026-05-15  R$ 33,34  Home      Phone (1/4)
+total: R$ 33,34
+$ fin invoice|--card|Wallet
+error: payment method "Wallet" is not a credit card
+$ fin invoice|--card|Old Card
+error: card "Old Card" has no closing/due days — set via `fin method edit "Old Card" --closing N --due N`
+$ fin invoice|--card|Nope
+error: payment method "Nope": not found
+$ fin invoice|-a
+CARD  OPEN CYCLE               DUE         OPEN TOTAL
+Card  2026-05-15 → 2026-06-14  2026-06-21  R$ 33,34
+total open across cards: R$ 33,34
+$ fin method|edit|Card|--active=false
+updated payment method "Card"
+$ fin invoice
+error: no credit cards with closing/due days set (set via `fin method edit <name> --closing N --due N`)
+$ fin invoice|-a
+CARD  OPEN CYCLE               DUE         OPEN TOTAL
+Card  2026-05-15 → 2026-06-14  2026-06-21  R$ 33,34
+total open across cards: R$ 33,34
+$ fin method|ls
+ID  NAME      KIND    CLOSE  DUE  ACTIVE
+2   Old Card  credit  -      -    yes
+4   Pix       pix     -      -    yes
+3   Wallet    cash    -      -    yes
+$ fin method|ls|-a
+ID  NAME      KIND    CLOSE  DUE  ACTIVE
+1   Card      credit  14     21   no
+2   Old Card  credit  -      -    yes
+4   Pix       pix     -      -    yes
+3   Wallet    cash    -      -    yes
+$ fin method|edit|Card|-n|Main|-c|10|-d|32
+error: due day must be 1..31
+$ fin method|edit|Card|-n|Main|-c|10|-d|5|--active
+updated payment method "Main"
+$ fin method|edit|Nope|-n|x
+error: payment method "Nope": not found
+$ fin method|edit|Main|-n|Pix
+error: updating payment method: constraint failed: UNIQUE constraint failed: payment_methods.name (2067)
+$ fin invoice
+CARD  OPEN CYCLE               DUE         OPEN TOTAL
+Main  2026-05-11 → 2026-06-10  2026-07-05  R$ 43,33
+total open across cards: R$ 43,33
+$ fin audit
+error: fin audit requires an interactive terminal (stdout is not a TTY)
+# Removing
+$ fin method|rm|Main
+error: deleting payment method: constraint failed: FOREIGN KEY constraint failed (787)
+$ fin method|rm|Nope
+error: payment method "Nope": not found
+$ fin category|rm|Food
+error: deleting category: constraint failed: FOREIGN KEY constraint failed (787)
+$ fin category|rm|Nope
+error: category "Nope": not found
+$ fin category|add|-n|Spare
+created category "Spare" (#5)
+$ fin category|rm|Spare
+deleted category "Spare"
+$ fin installment|rm|1
+deleted installment #1
+$ fin installment|ls
+ID  TITLE  TOTAL     PAID  CATEGORY  CARD
+2   Lamp   R$ 90,00  2/2   Home      Old Card
+# Config
+$ fin config|ls
+ai.enabled = false
+ai.model = claude-haiku-4-5
+budgetAlertThreshold = 0
+currency = BRL
+default_method = 
+fiscal_start = 1
+inputCurrencyCents = false
+$ fin config|get|currency
+BRL
+$ fin config|get|nope
+error: unknown config key "nope"
+$ fin config|set|nope|1
+error: unknown config key "nope" (known: ai.enabled, ai.model, budgetAlertThreshold, currency, default_method, fiscal_start, inputCurrencyCents)
+$ fin config|set|inputCurrencyCents|true
+inputCurrencyCents = true
+$ fin config|set|default_method|Pix
+default_method = Pix
+$ fin add|expense|-a|500|-c|Food|-t|In cents
+added expense #26: R$ 5,00 — In cents [Food]
+$ fin add|expense|-a|5,00|-c|Food|-t|Decimal
+added expense #27: R$ 5,00 — Decimal [Food]
+$ fin list|-l|2
+ID  DATE        TYPE     AMOUNT    CATEGORY  TITLE     METHOD
+27  2026-05-20  expense  -R$ 5,00  Food      Decimal   Pix
+26  2026-05-20  expense  -R$ 5,00  Food      In cents  Pix
+$ fin config|set|default_method|Gone
+default_method = Gone
+$ fin add|expense|-a|500|-c|Food|-t|x
+error: payment method "Gone": not found
+$ fin config|ls
+ai.enabled = false
+ai.model = claude-haiku-4-5
+budgetAlertThreshold = 0
+currency = BRL
+default_method = Gone
+fiscal_start = 1
+inputCurrencyCents = true
+$ fin list
+ID  DATE        TYPE     AMOUNT        CATEGORY  TITLE          METHOD
+27  2026-05-20  expense  -R$ 5,00      Food      Decimal        Pix
+26  2026-05-20  expense  -R$ 5,00      Food      In cents       Pix
+25  2026-05-20  expense  -R$ 30,00     Food      Quiet          -
+24  2026-05-20  expense  -R$ 1,00      Home      Nail           -
+23  2026-05-20  expense  -R$ 30,00     Food      Dinner         -
+22  2026-05-20  expense  -R$ 1,00      Food      Snack          -
+19  2026-05-18  expense  -R$ 20,00     Food      Weekly         -
+18  2026-05-11  expense  -R$ 20,00     Food      Weekly         -
+17  2026-05-11  expense  -R$ 9,99      Food      Sub            Main
+4   2026-05-05  income   R$ 5.000,00   Salary    Pay            -
+1   2026-05-04  expense  -R$ 33,00     Mixed     Takeout again  Pix
+2   2026-05-03  expense  -R$ 1.234,56  Home      Sofa           Wallet
+16  2026-04-11  expense  -R$ 9,99      Food      Sub            Main
+6   2026-04-06  expense  -R$ 70,00     Mixed     April          Pix
+5   2026-04-05  income   R$ 50,00      Mixed     Gift           -
+15  2026-03-11  expense  -R$ 9,99      Food      Sub            Main
+21  2026-02-28  expense  -R$ 300,00    Home      Tax            -
+11  2026-02-28  expense  -R$ 45,00     Home      Lamp (2/2)     Old Card
+10  2026-01-31  expense  -R$ 45,00     Home      Lamp (1/2)     Old Card
+20  2025-02-28  expense  -R$ 300,00    Home      Tax            -

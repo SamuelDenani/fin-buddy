@@ -13,7 +13,7 @@ func (s *Store) CreateCategory(c model.Category) (int64, error) {
 	if c.Kind == "" {
 		c.Kind = "expense"
 	}
-	res, err := s.DB.Exec(
+	res, err := s.q().Exec(
 		`INSERT INTO categories(name, kind, created_at) VALUES(?, ?, ?)`,
 		c.Name, c.Kind, time.Now().Unix())
 	if err != nil {
@@ -23,7 +23,7 @@ func (s *Store) CreateCategory(c model.Category) (int64, error) {
 }
 
 func (s *Store) ListCategories() ([]model.Category, error) {
-	rows, err := s.DB.Query(`SELECT id, name, kind, created_at FROM categories ORDER BY name`)
+	rows, err := s.q().Query(`SELECT id, name, kind, created_at FROM categories ORDER BY name`)
 	if err != nil {
 		return nil, fmt.Errorf("listing categories: %w", err)
 	}
@@ -41,7 +41,7 @@ func (s *Store) ListCategories() ([]model.Category, error) {
 
 func (s *Store) GetCategoryByName(name string) (model.Category, error) {
 	var c model.Category
-	err := s.DB.QueryRow(
+	err := s.q().QueryRow(
 		`SELECT id, name, kind, created_at FROM categories WHERE name = ?`, name).
 		Scan(&c.ID, &c.Name, &c.Kind, &c.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -51,7 +51,7 @@ func (s *Store) GetCategoryByName(name string) (model.Category, error) {
 }
 
 func (s *Store) DeleteCategory(name string) error {
-	res, err := s.DB.Exec(`DELETE FROM categories WHERE name = ?`, name)
+	res, err := s.q().Exec(`DELETE FROM categories WHERE name = ?`, name)
 	if err != nil {
 		return fmt.Errorf("deleting category: %w", err)
 	}

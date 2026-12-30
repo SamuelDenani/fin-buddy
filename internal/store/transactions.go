@@ -22,7 +22,7 @@ type TxFilter struct {
 }
 
 func (s *Store) CreateTransaction(t model.Transaction) (int64, error) {
-	res, err := s.DB.Exec(
+	res, err := s.q().Exec(
 		`INSERT INTO transactions(type, amount, category_id, method_id, title, note, date,
 		   installment_id, parcel_no, paid_at, recurring_id, occurrence_date, created_at)
 		 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
@@ -106,7 +106,7 @@ func (s *Store) ListTransactions(f TxFilter) ([]model.Transaction, error) {
 		args = append(args, f.Limit)
 	}
 
-	rows, err := s.DB.Query(q, args...)
+	rows, err := s.q().Query(q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("listing transactions: %w", err)
 	}
@@ -123,7 +123,7 @@ func (s *Store) ListTransactions(f TxFilter) ([]model.Transaction, error) {
 }
 
 func (s *Store) GetTransaction(id int64) (model.Transaction, error) {
-	row := s.DB.QueryRow(txSelect+" WHERE t.id = ?", id)
+	row := s.q().QueryRow(txSelect+" WHERE t.id = ?", id)
 	t, err := scanTx(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, fmt.Errorf("transaction #%d: %w", id, ErrNotFound)
@@ -133,7 +133,7 @@ func (s *Store) GetTransaction(id int64) (model.Transaction, error) {
 
 // UpdateTransaction updates the user-editable fields of a plain transaction.
 func (s *Store) UpdateTransaction(t model.Transaction) error {
-	_, err := s.DB.Exec(
+	_, err := s.q().Exec(
 		`UPDATE transactions SET type=?, amount=?, category_id=?, method_id=?, title=?, note=?, date=? WHERE id=?`,
 		string(t.Type), int64(t.Amount), t.CategoryID, nullInt64(t.MethodID), t.Title, t.Note, t.Date, t.ID)
 	if err != nil {
@@ -150,9 +150,9 @@ func (s *Store) DeleteTransaction(id int64) error {
 		return err
 	}
 	if t.InstallmentID != nil {
-		return fmt.Errorf("transaction #%d is an installment parcel — delete the whole purchase with `fin installment rm %d`", id, *t.InstallmentID)
+		return refuse("transaction #%d is an installment parcel — delete the whole purchase with `fin installment rm %d`", id, *t.InstallmentID)
 	}
-	res, err := s.DB.Exec(`DELETE FROM transactions WHERE id = ?`, id)
+	res, err := s.q().Exec(`DELETE FROM transactions WHERE id = ?`, id)
 	if err != nil {
 		return fmt.Errorf("deleting transaction: %w", err)
 	}

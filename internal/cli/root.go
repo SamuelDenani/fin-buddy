@@ -1,58 +1,64 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/SamuelDenani/fin-buddy/internal/config"
-	"github.com/SamuelDenani/fin-buddy/internal/store"
+	"github.com/SamuelDenani/fin-buddy/internal/core"
+	"github.com/SamuelDenani/fin-buddy/internal/tui"
 )
 
 // App holds the shared runtime dependencies, wired up once per invocation.
 type App struct {
-	Store *store.Store
+	core.Caller
 	Cfg   *config.Config
+	JSON  bool
+	close func() error
 }
 
 var app *App
 
-// newRoot builds the root command. Subcommands attach the store/config via the
-// root's persistent pre-run, so every command sees an identical environment.
+// clock is replaced in tests.
+var clock = time.Now
+
+// newRoot builds the root command. Subcommands reach the core through app,
+// which the root's persistent pre-run fills in, so every command sees an
+// identical environment.
 func newRoot() *cobra.Command {
+	app = nil
+	var asJSON bool
 	root := &cobra.Command{
 		Use:           "fin",
 		Short:         "Personal finance manager for the terminal",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
-			st, err := store.Open()
+			c, err := core.Open(clock)
 			if err != nil {
 				return err
 			}
-			cfg, err := config.Load(st)
+			app = &App{Caller: c.As(core.Owner), JSON: asJSON, close: c.Close}
+			values, err := core.Do[map[string]string](cmd.Context(), app, "get_config", core.None{})
 			if err != nil {
-				st.Close()
 				return err
 			}
-			app = &App{Store: st, Cfg: cfg}
+			app.Cfg = config.New(values.Data)
 			// Launch-time hint only: never write on the hot path. `sync` does
 			// the actual work, so skip the hint there.
 			if cmd.Name() != "sync" {
-				if due, err := st.CountDue(today()); err == nil && due > 0 {
-					fmt.Fprintf(os.Stderr, "• %d recurring transaction(s) due — run `fin sync`\n", due)
+				if due, err := core.Do[core.Due](cmd.Context(), app, "count_due", core.None{}); err == nil && due.Data.Count > 0 {
+					fmt.Fprintf(os.Stderr, "• %d recurring transaction(s) due — run `fin sync`\n", due.Data.Count)
 				}
 			}
 			return nil
 		},
-		PersistentPostRunE: func(cmd *cobra.Command, args []string) error {
-			if app != nil && app.Store != nil {
-				return app.Store.Close()
-			}
-			return nil
-		},
 	}
+	root.PersistentFlags().BoolVar(&asJSON, "json", false, "print the result as JSON, with amounts in cents")
 
 	root.AddCommand(
 		newConfigCmd(),
@@ -72,7 +78,77 @@ func newRoot() *cobra.Command {
 	return root
 }
 
+// run executes one command line. Cobra skips its post-run hook when a command
+// fails, so the database is closed here.
+func run(args []string) error {
+	root := newRoot()
+	root.SetArgs(args)
+	defer func() {
+		if app != nil {
+			app.close()
+		}
+	}()
+	err := root.Execute()
+	if err != nil && app == nil && !isCore(err) {
+		// Cobra checks the command, flags and arguments before the pre-run.
+		return usageError{err}
+	}
+	return err
+}
+
 // Execute runs the CLI.
-func Execute() error {
-	return newRoot().Execute()
+func Execute() error { return run(os.Args[1:]) }
+
+type usageError struct{ error }
+
+func (e usageError) Unwrap() error { return e.error }
+
+func isCore(err error) bool {
+	var e *core.Error
+	return errors.As(err, &e)
+}
+
+// Exit codes are part of what scripts and agents rely on.
+const (
+	exitFailure  = 1 // anything unexpected
+	exitUsage    = 2 // the command line or a value in it is wrong
+	exitNotFound = 3 // the name or id does not exist
+	exitRefused  = 4 // a rule of the ledger forbids it
+)
+
+// ExitCode maps an error from Execute to the process exit code.
+func ExitCode(err error) int {
+	if err == nil {
+		return 0
+	}
+	var usage usageError
+	if errors.As(err, &usage) {
+		return exitUsage
+	}
+	var e *core.Error
+	if errors.As(err, &e) {
+		switch e.Code {
+		case core.BadInput:
+			return exitUsage
+		case core.NotFound:
+			return exitNotFound
+		case core.Refused:
+			return exitRefused
+		}
+	}
+	return exitFailure
+}
+
+// interactive reports whether a form may open. Whoever asked for JSON is a
+// program and gets the missing flags as an error instead.
+func interactive() bool { return !app.JSON && tui.IsInteractive() }
+
+// complete asks for the required fields that are still empty.
+func complete(title string, fields []tui.Field) error {
+	ask := interactive()
+	err := tui.EnsureComplete(title, ask, fields)
+	if err != nil && !ask {
+		return core.Invalid("%s", err)
+	}
+	return err
 }

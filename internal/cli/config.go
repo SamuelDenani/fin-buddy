@@ -1,12 +1,14 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
-	"strings"
+	"os"
 
 	"github.com/spf13/cobra"
 
 	"github.com/SamuelDenani/fin-buddy/internal/config"
+	"github.com/SamuelDenani/fin-buddy/internal/core"
 )
 
 func newConfigCmd() *cobra.Command {
@@ -25,10 +27,11 @@ func configLsCmd() *cobra.Command {
 		Short: "List all config keys",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			for _, kv := range app.Cfg.All() {
-				fmt.Printf("%s = %s\n", kv[0], kv[1])
-			}
-			return nil
+			return call(cmd, "get_config", core.None{}, func(r core.Result[map[string]string]) {
+				for _, kv := range config.New(r.Data).All() {
+					fmt.Printf("%s = %s\n", kv[0], kv[1])
+				}
+			})
 		},
 	}
 }
@@ -40,9 +43,13 @@ func configGetCmd() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !app.Cfg.Has(args[0]) {
-				return fmt.Errorf("unknown config key %q", args[0])
+				return core.Invalid("unknown config key %q", args[0])
 			}
-			fmt.Println(app.Cfg.Get(args[0]))
+			value := app.Cfg.Get(args[0])
+			if app.JSON {
+				return json.NewEncoder(os.Stdout).Encode(map[string]string{args[0]: value})
+			}
+			fmt.Println(value)
 			return nil
 		},
 	}
@@ -54,17 +61,7 @@ func configSetCmd() *cobra.Command {
 		Short: "Set a config value",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !config.IsKnownKey(args[0]) {
-				return fmt.Errorf("unknown config key %q (known: %s)", args[0], strings.Join(config.KnownKeys(), ", "))
-			}
-			if err := config.ValidateValue(args[0], args[1]); err != nil {
-				return err
-			}
-			if err := app.Cfg.Set(args[0], args[1]); err != nil {
-				return err
-			}
-			fmt.Printf("%s = %s\n", args[0], args[1])
-			return nil
+			return tell(cmd, "set_config", core.SetConfig{Key: args[0], Value: args[1]})
 		},
 	}
 }

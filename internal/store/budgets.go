@@ -16,7 +16,7 @@ type BudgetRow struct {
 
 // SetBudget upserts the budget for a category in a given month.
 func (s *Store) SetBudget(categoryID int64, amount money.Money, month string) error {
-	_, err := s.DB.Exec(
+	_, err := s.q().Exec(
 		`INSERT INTO budgets(category_id, amount, month) VALUES(?,?,?)
 		 ON CONFLICT(category_id, month) DO UPDATE SET amount = excluded.amount`,
 		categoryID, int64(amount), month)
@@ -35,7 +35,7 @@ func (s *Store) ListBudgets(month string) ([]BudgetRow, error) {
 		args = append(args, month)
 	}
 	q += ` ORDER BY b.month DESC, c.name`
-	rows, err := s.DB.Query(q, args...)
+	rows, err := s.q().Query(q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("listing budgets: %w", err)
 	}
@@ -54,7 +54,7 @@ func (s *Store) ListBudgets(month string) ([]BudgetRow, error) {
 }
 
 func (s *Store) DeleteBudget(categoryID int64, month string) error {
-	res, err := s.DB.Exec(`DELETE FROM budgets WHERE category_id = ? AND month = ?`, categoryID, month)
+	res, err := s.q().Exec(`DELETE FROM budgets WHERE category_id = ? AND month = ?`, categoryID, month)
 	if err != nil {
 		return fmt.Errorf("deleting budget: %w", err)
 	}
@@ -68,7 +68,7 @@ func (s *Store) DeleteBudget(categoryID int64, month string) error {
 // category in a month (YYYY-MM). ok is false when no budget is set.
 func (s *Store) CategoryBudgetActual(categoryID int64, month string) (budget, actual money.Money, ok bool, err error) {
 	var b, a int64
-	row := s.DB.QueryRow(
+	row := s.q().QueryRow(
 		`SELECT b.amount,
 		   COALESCE((SELECT SUM(t.amount) FROM transactions t
 		             WHERE t.category_id = b.category_id AND t.type = 'expense'

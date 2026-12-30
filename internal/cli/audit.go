@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"strings"
 	"time"
@@ -11,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/SamuelDenani/fin-buddy/internal/ai"
+	"github.com/SamuelDenani/fin-buddy/internal/core"
 	"github.com/SamuelDenani/fin-buddy/internal/insights"
 	"github.com/SamuelDenani/fin-buddy/internal/tui"
 	"github.com/SamuelDenani/fin-buddy/internal/tui/audit"
@@ -24,8 +24,11 @@ func newAuditCmd() *cobra.Command {
 		Long:  "Five-tab terminal viewer: heatmap, transactions, categories, budgets, insights. Read-only.",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if app.JSON {
+				return core.Invalid("fin audit is a screen and has no --json; use `fin diag --json`")
+			}
 			if !tui.IsInteractive() {
-				return fmt.Errorf("fin audit requires an interactive terminal (stdout is not a TTY)")
+				return core.Invalid("fin audit requires an interactive terminal (stdout is not a TTY)")
 			}
 
 			if month == "" {
@@ -48,7 +51,7 @@ func newAuditCmd() *cobra.Command {
 				}
 			}
 
-			m := audit.New(app.Store, month, today(), opts)
+			m := audit.New(app, month, today(), opts)
 
 			_, err := tea.NewProgram(m, tea.WithAltScreen()).Run()
 			return err
