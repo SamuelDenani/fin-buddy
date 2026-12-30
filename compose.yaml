@@ -23,6 +23,9 @@ services:
       FIN_HOSTS: ${FIN_HOSTS:-}
       FIN_TZ: ${FIN_TZ:-America/Sao_Paulo}
       FIN_MCP_TOKEN: ${FIN_MCP_TOKEN:-}
+    # The owner's API, on this machine only: whoever stands in front of it decides
+    # which devices come in. 8789 is never published, the tunnel reaches it inside.
+    ports: ["127.0.0.1:8788:8788"]
     volumes: ["data:/data"]
     networks: [default, tunnel]
     read_only: true
