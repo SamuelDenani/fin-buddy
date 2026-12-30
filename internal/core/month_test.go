@@ -1,4 +1,4 @@
-package audit
+package core
 
 import (
 	"fmt"
@@ -22,7 +22,7 @@ func newTestStore(t *testing.T) *store.Store {
 
 func TestBuildMonthData_EmptyDB(t *testing.T) {
 	st := newTestStore(t)
-	md, err := BuildMonthData(st, "2026-01", "2026-01-15")
+	md, err := buildMonthData(st, "2026-01", "2026-01-15")
 	if err != nil {
 		t.Fatalf("BuildMonthData: %v", err)
 	}
@@ -63,7 +63,7 @@ func TestBuildMonthData_Seeded(t *testing.T) {
 		}
 	}
 
-	md, err := BuildMonthData(st, "2026-06", "2026-06-21")
+	md, err := buildMonthData(st, "2026-06", "2026-06-21")
 	if err != nil {
 		t.Fatalf("BuildMonthData: %v", err)
 	}
@@ -101,7 +101,7 @@ func TestBuildMonthData_PastMonth_TodayIsLastDay(t *testing.T) {
 	st := newTestStore(t)
 	// When viewing a past month, callers pass today = last day of that month.
 	// Check that DaysInMonth is correct for February in a non-leap year.
-	md, err := BuildMonthData(st, "2025-02", "2025-02-28")
+	md, err := buildMonthData(st, "2025-02", "2025-02-28")
 	if err != nil {
 		t.Fatalf("BuildMonthData: %v", err)
 	}
@@ -129,7 +129,7 @@ func TestBuildMonthData_TrailingAvg(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	md, err := BuildMonthData(st, "2026-06", "2026-06-21")
+	md, err := buildMonthData(st, "2026-06", "2026-06-21")
 	if err != nil {
 		t.Fatalf("BuildMonthData: %v", err)
 	}
@@ -161,7 +161,7 @@ func TestBuildMonthData_TopSortedDescCapped(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	md, err := BuildMonthData(st, "2026-06", "2026-06-21")
+	md, err := buildMonthData(st, "2026-06", "2026-06-21")
 	if err != nil {
 		t.Fatalf("BuildMonthData: %v", err)
 	}
@@ -230,7 +230,7 @@ func TestBuildMonthData_Upcoming30ExclusiveLowerBound(t *testing.T) {
 	}
 
 	today := "2026-06-22"
-	md, err := BuildMonthData(st, "2026-06", today)
+	md, err := buildMonthData(st, "2026-06", today)
 	if err != nil {
 		t.Fatalf("BuildMonthData: %v", err)
 	}
@@ -243,5 +243,17 @@ func TestBuildMonthData_Upcoming30ExclusiveLowerBound(t *testing.T) {
 	// Upcoming30 should include only the future transaction (today+10d), NOT today's committed.
 	if md.Upcoming30 != money.Money(5000) {
 		t.Errorf("Upcoming30 = %v, want 5000 (future only, not today's committed)", md.Upcoming30)
+	}
+}
+
+func TestEffectiveToday(t *testing.T) {
+	for _, c := range []struct{ month, today, want string }{
+		{"2026-06", "2026-06-21", "2026-06-21"},
+		{"2026-05", "2026-06-21", "2026-05-31"},
+		{"2026-02", "2026-06-21", "2026-02-28"},
+	} {
+		if got := effectiveToday(c.month, c.today); got != c.want {
+			t.Errorf("effectiveToday(%q, %q) = %q, want %q", c.month, c.today, got, c.want)
+		}
 	}
 }

@@ -1,10 +1,9 @@
 package cli
 
 import (
-	"fmt"
-	"strconv"
-
 	"github.com/spf13/cobra"
+
+	"github.com/SamuelDenani/fin-buddy/internal/core"
 )
 
 func newTxCmd() *cobra.Command {
@@ -15,14 +14,6 @@ func newTxCmd() *cobra.Command {
 	}
 	cmd.AddCommand(txEditCmd(), txRmCmd())
 	return cmd
-}
-
-func parseID(s string) (int64, error) {
-	id, err := strconv.ParseInt(s, 10, 64)
-	if err != nil {
-		return 0, fmt.Errorf("invalid id %q", s)
-	}
-	return id, nil
 }
 
 func txEditCmd() *cobra.Command {
@@ -36,58 +27,18 @@ func txEditCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			t, err := app.Store.GetTransaction(id)
-			if err != nil {
-				return err
-			}
-			if t.InstallmentID != nil {
-				return fmt.Errorf("transaction #%d is an installment parcel — edit it via `fin installment`", id)
+			in := core.EditEntry{
+				ID: id, Category: changed(cmd, "category", category), Title: changed(cmd, "title", title),
+				Note: changed(cmd, "note", note), Date: changed(cmd, "date", date), Method: changed(cmd, "card", card),
 			}
 			if cmd.Flags().Changed("amount") {
-				amt, err := parseAmount(amount, app.Cfg.InputCentsMode())
+				amt, err := decimal(amount)
 				if err != nil {
 					return err
 				}
-				t.Amount = amt
+				in.Amount = &amt
 			}
-			if cmd.Flags().Changed("category") {
-				cat, err := app.Store.GetCategoryByName(category)
-				if err != nil {
-					return err
-				}
-				if err := requireCategoryFor(cat, t.Type); err != nil {
-					return err
-				}
-				t.CategoryID = cat.ID
-			}
-			if cmd.Flags().Changed("title") {
-				t.Title = title
-			}
-			if cmd.Flags().Changed("note") {
-				t.Note = note
-			}
-			if cmd.Flags().Changed("date") {
-				if err := validateDate(date); err != nil {
-					return err
-				}
-				t.Date = date
-			}
-			if cmd.Flags().Changed("card") {
-				if card == "" {
-					t.MethodID = nil
-				} else {
-					m, err := app.Store.GetPaymentMethodByName(card)
-					if err != nil {
-						return err
-					}
-					t.MethodID = &m.ID
-				}
-			}
-			if err := app.Store.UpdateTransaction(t); err != nil {
-				return err
-			}
-			fmt.Printf("updated transaction #%d\n", id)
-			return nil
+			return tell(cmd, "edit_entry", in)
 		},
 	}
 	c.Flags().StringVarP(&amount, "amount", "a", "", "amount")
@@ -105,16 +56,6 @@ func txRmCmd() *cobra.Command {
 		Use:   "rm <id>",
 		Short: "Delete a transaction",
 		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			id, err := parseID(args[0])
-			if err != nil {
-				return err
-			}
-			if err := app.Store.DeleteTransaction(id); err != nil {
-				return err
-			}
-			fmt.Printf("deleted transaction #%d\n", id)
-			return nil
-		},
+		RunE:  func(cmd *cobra.Command, args []string) error { return byID(cmd, "delete_entry", args[0]) },
 	}
 }

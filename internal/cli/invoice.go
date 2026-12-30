@@ -6,10 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/SamuelDenani/fin-buddy/internal/dates"
-	"github.com/SamuelDenani/fin-buddy/internal/model"
-	"github.com/SamuelDenani/fin-buddy/internal/money"
-	"github.com/SamuelDenani/fin-buddy/internal/store"
+	"github.com/SamuelDenani/fin-buddy/internal/core"
 )
 
 func newInvoiceCmd() *cobra.Command {
@@ -21,50 +18,19 @@ func newInvoiceCmd() *cobra.Command {
 		Short:   "Preview open credit-card invoices using closing/due days",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// Validate a named card up front so a typo or non-credit card gives a
-			// precise error instead of "no cards with closing/due set".
-			if cardName != "" {
-				m, err := app.Store.GetPaymentMethodByName(cardName)
-				if err != nil {
-					return err
+			in := core.OpenInvoices{Method: cardName, All: all}
+			return call(cmd, "open_invoices", in, func(r core.Result[core.Invoices]) {
+				if cardName != "" {
+					renderInvoice(r.Summary, r.Data.Invoices[0])
+					return
 				}
-				if m.Kind != model.KindCredit {
-					return fmt.Errorf("payment method %q is not a credit card", cardName)
+				rows := make([][]string, 0, len(r.Data.Invoices))
+				for _, inv := range r.Data.Invoices {
+					rows = append(rows, []string{inv.Method, inv.From + " → " + inv.Closes, inv.Due, inv.Total.String()})
 				}
-				if m.ClosingDay == nil || m.DueDay == nil {
-					return fmt.Errorf("card %q has no closing/due days — set via `fin method edit %q --closing N --due N`", cardName, cardName)
-				}
-				return showCardInvoice(m)
-			}
-
-			methods, err := app.Store.ListPaymentMethods(all)
-			if err != nil {
-				return err
-			}
-			var rows [][]string
-			var grand money.Money
-			t := today()
-			for _, m := range methods {
-				if m.Kind != model.KindCredit || m.ClosingDay == nil || m.DueDay == nil {
-					continue
-				}
-				start, closeDate, due, err := dates.InvoiceWindow(t, *m.ClosingDay, *m.DueDay)
-				if err != nil {
-					return err
-				}
-				total, err := app.Store.MethodExpenseTotal(m.ID, start, closeDate)
-				if err != nil {
-					return err
-				}
-				grand += total
-				rows = append(rows, []string{m.Name, start + " → " + closeDate, due, total.String()})
-			}
-			if len(rows) == 0 {
-				return fmt.Errorf("no credit cards with closing/due days set (set via `fin method edit <name> --closing N --due N`)")
-			}
-			renderTable([]string{"CARD", "OPEN CYCLE", "DUE", "OPEN TOTAL"}, rows)
-			fmt.Printf("total open across cards: %s\n", grand.String())
-			return nil
+				renderTable([]string{"CARD", "OPEN CYCLE", "DUE", "OPEN TOTAL"}, rows)
+				fmt.Println(r.Summary)
+			})
 		},
 	}
 	c.Flags().StringVar(&cardName, "card", "", "show line items for one card [alias --cd]")
@@ -73,25 +39,12 @@ func newInvoiceCmd() *cobra.Command {
 	return c
 }
 
-func showCardInvoice(m model.PaymentMethod) error {
-	start, closeDate, due, err := dates.InvoiceWindow(today(), *m.ClosingDay, *m.DueDay)
-	if err != nil {
-		return err
+func renderInvoice(title string, inv core.Invoice) {
+	rows := make([][]string, 0, len(inv.Entries))
+	for _, e := range inv.Entries {
+		rows = append(rows, []string{strconv.FormatInt(e.ID, 10), e.Date, e.Amount.String(), e.Category, e.Title})
 	}
-	total, err := app.Store.MethodExpenseTotal(m.ID, start, closeDate)
-	if err != nil {
-		return err
-	}
-	txs, err := app.Store.ListTransactions(store.TxFilter{From: start, To: closeDate, MethodID: &m.ID, Type: model.Expense})
-	if err != nil {
-		return err
-	}
-	items := make([][]string, 0, len(txs))
-	for _, tx := range txs {
-		items = append(items, []string{strconv.FormatInt(tx.ID, 10), tx.Date, tx.Amount.String(), tx.CategoryName, tx.Title})
-	}
-	fmt.Printf("Open invoice — %s (closes %s, due %s)\n", m.Name, closeDate, due)
-	renderTable([]string{"ID", "DATE", "AMOUNT", "CATEGORY", "TITLE"}, items)
-	fmt.Printf("total: %s\n", total.String())
-	return nil
+	fmt.Println(title)
+	renderTable([]string{"ID", "DATE", "AMOUNT", "CATEGORY", "TITLE"}, rows)
+	fmt.Printf("total: %s\n", inv.Total)
 }

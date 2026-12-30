@@ -1,9 +1,9 @@
 package cli
 
 import (
-	"fmt"
-
 	"github.com/spf13/cobra"
+
+	"github.com/SamuelDenani/fin-buddy/internal/core"
 )
 
 func newSyncCmd() *cobra.Command {
@@ -13,16 +13,7 @@ func newSyncCmd() *cobra.Command {
 		Short:   "Materialize due recurring transactions (idempotent)",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			n, err := app.Store.Materialize(today())
-			if err != nil {
-				return err
-			}
-			if n == 0 {
-				fmt.Println("up to date — nothing due")
-			} else {
-				fmt.Printf("materialized %d transaction(s)\n", n)
-			}
-			return nil
+			return tell(cmd, "run_rules", core.None{})
 		},
 	}
 }

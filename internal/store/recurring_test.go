@@ -21,7 +21,7 @@ func TestMaterializeIsIdempotent(t *testing.T) {
 	}
 
 	// Rule is overdue at first run: Jan, Feb, Mar, Apr occurrences.
-	n, err := s.Materialize("2026-04-10")
+	n, err := materialize(s, "2026-04-10")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestMaterializeIsIdempotent(t *testing.T) {
 	}
 
 	// Run again same day: nothing new.
-	n, err = s.Materialize("2026-04-10")
+	n, err = materialize(s, "2026-04-10")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestMaterializeIsIdempotent(t *testing.T) {
 	}
 
 	// A later run picks up only the newly-due occurrence.
-	n, err = s.Materialize("2026-05-10")
+	n, err = materialize(s, "2026-05-10")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestMaterializeDay31ClampsShortMonths(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := s.Materialize("2026-04-30"); err != nil {
+	if _, err := materialize(s, "2026-04-30"); err != nil {
 		t.Fatal(err)
 	}
 	txs, _ := s.ListTransactions(TxFilter{})
@@ -104,11 +104,27 @@ func TestMaterializeDay31ClampsShortMonths(t *testing.T) {
 	}
 
 	// Re-run: the clamped Feb-28 occurrence must not duplicate.
-	n, err := s.Materialize("2026-04-30")
+	n, err := materialize(s, "2026-04-30")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if n != 0 {
 		t.Errorf("re-run inserted %d, want 0", n)
 	}
+}
+
+func materialize(s *Store, today string) (int, error) {
+	rules, err := s.ListRecurring(false)
+	if err != nil {
+		return 0, err
+	}
+	total := 0
+	for _, r := range rules {
+		n, err := s.MaterializeRule(r.ID, today)
+		if err != nil {
+			return total, err
+		}
+		total += n
+	}
+	return total, nil
 }

@@ -1,28 +1,9 @@
 package config
 
-import (
-	"path/filepath"
-	"testing"
-
-	"github.com/SamuelDenani/fin-buddy/internal/store"
-)
-
-func loadTestConfig(t *testing.T) *Config {
-	t.Helper()
-	st, err := store.OpenAt(filepath.Join(t.TempDir(), "fin.db"))
-	if err != nil {
-		t.Fatalf("OpenAt: %v", err)
-	}
-	t.Cleanup(func() { st.Close() })
-	cfg, err := Load(st)
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	return cfg
-}
+import "testing"
 
 func TestNewConfigKeyDefaults(t *testing.T) {
-	c := loadTestConfig(t)
+	c := New(nil)
 	if got := c.BudgetAlertThreshold(); got != 80 {
 		t.Errorf("BudgetAlertThreshold default = %d, want 80", got)
 	}
@@ -32,16 +13,11 @@ func TestNewConfigKeyDefaults(t *testing.T) {
 }
 
 func TestBudgetAlertThresholdReadsStoredValueAndFallsBack(t *testing.T) {
-	c := loadTestConfig(t)
-	if err := c.Set(KeyBudgetAlertThreshold, "0"); err != nil {
-		t.Fatal(err)
-	}
+	c := New(map[string]string{KeyBudgetAlertThreshold: "0"})
 	if got := c.BudgetAlertThreshold(); got != 0 {
 		t.Errorf("after set 0, BudgetAlertThreshold = %d, want 0", got)
 	}
-	if err := c.Set(KeyBudgetAlertThreshold, "garbage"); err != nil {
-		t.Fatal(err)
-	}
+	c = New(map[string]string{KeyBudgetAlertThreshold: "garbage"})
 	if got := c.BudgetAlertThreshold(); got != 80 {
 		t.Errorf("garbage value should fall back to 80, got %d", got)
 	}
@@ -74,14 +50,12 @@ func TestValidateValue(t *testing.T) {
 }
 
 func TestAIEnabled(t *testing.T) {
-	cfg := loadTestConfig(t)
+	cfg := New(nil)
 	// default is false
 	if cfg.AIEnabled() {
 		t.Error("AIEnabled() = true before setting, want false")
 	}
-	if err := cfg.Set(KeyAIEnabled, "true"); err != nil {
-		t.Fatal(err)
-	}
+	cfg = New(map[string]string{KeyAIEnabled: "true"})
 	if !cfg.AIEnabled() {
 		t.Error("AIEnabled() = false after set true, want true")
 	}

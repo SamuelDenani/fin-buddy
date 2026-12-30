@@ -4,32 +4,10 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/charmbracelet/huh"
 	"github.com/spf13/cobra"
 
-	"github.com/SamuelDenani/fin-buddy/internal/model"
-	"github.com/SamuelDenani/fin-buddy/internal/store"
+	"github.com/SamuelDenani/fin-buddy/internal/core"
 )
-
-// creditMethodOptions lists only credit methods — installments require credit.
-func creditMethodOptions(st *store.Store) ([]huh.Option[string], error) {
-	ms, err := st.ListPaymentMethods(false)
-	if err != nil {
-		return nil, err
-	}
-	var opts []huh.Option[string]
-	for _, m := range ms {
-		if m.Kind == model.KindCredit {
-			opts = append(opts, huh.NewOption(m.Name, m.Name))
-		}
-	}
-	return opts, nil
-}
-
-func hasCreditMethod(st *store.Store) (bool, error) {
-	opts, err := creditMethodOptions(st)
-	return len(opts) > 0, err
-}
 
 func newInstallmentCmd() *cobra.Command {
 	cmd := &cobra.Command{
@@ -47,23 +25,16 @@ func installmentLsCmd() *cobra.Command {
 		Short: "List installment purchases",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			items, err := app.Store.ListInstallments()
-			if err != nil {
-				return err
-			}
-			rows := make([][]string, 0, len(items))
-			for _, it := range items {
-				rows = append(rows, []string{
-					strconv.FormatInt(it.ID, 10),
-					it.Title,
-					it.Total.String(),
-					fmt.Sprintf("%d/%d", it.PaidCount, it.NParcels),
-					it.CategoryName,
-					it.MethodName,
-				})
-			}
-			renderTable([]string{"ID", "TITLE", "TOTAL", "PAID", "CATEGORY", "CARD"}, rows)
-			return nil
+			return call(cmd, "list_installments", core.None{}, func(r core.Result[[]core.Installment]) {
+				rows := make([][]string, 0, len(r.Data))
+				for _, it := range r.Data {
+					rows = append(rows, []string{
+						strconv.FormatInt(it.ID, 10), it.Title, it.Total.String(),
+						fmt.Sprintf("%d/%d", it.Paid, it.Parcels), it.Category, it.Method,
+					})
+				}
+				renderTable([]string{"ID", "TITLE", "TOTAL", "PAID", "CATEGORY", "CARD"}, rows)
+			})
 		},
 	}
 }
@@ -78,24 +49,17 @@ func installmentShowCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			kids, err := app.Store.InstallmentChildren(id)
-			if err != nil {
-				return err
-			}
-			rows := make([][]string, 0, len(kids))
-			for _, k := range kids {
-				status := "unpaid"
-				if k.PaidAt != nil {
-					status = "paid"
+			return call(cmd, "list_parcels", core.OfInstallment{InstallmentID: id}, func(r core.Result[[]core.Entry]) {
+				rows := make([][]string, 0, len(r.Data))
+				for _, p := range r.Data {
+					status := "unpaid"
+					if p.PaidAt != nil {
+						status = "paid"
+					}
+					rows = append(rows, []string{strconv.Itoa(deref(p.ParcelNo)), p.Date, p.Amount.String(), status})
 				}
-				pn := 0
-				if k.ParcelNo != nil {
-					pn = *k.ParcelNo
-				}
-				rows = append(rows, []string{strconv.Itoa(pn), k.Date, k.Amount.String(), status})
-			}
-			renderTable([]string{"PARCEL", "DATE", "AMOUNT", "STATUS"}, rows)
-			return nil
+				renderTable([]string{"PARCEL", "DATE", "AMOUNT", "STATUS"}, rows)
+			})
 		},
 	}
 }
@@ -110,12 +74,7 @@ func installmentPayCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			pn, amt, err := app.Store.PayNextParcel(id)
-			if err != nil {
-				return err
-			}
-			fmt.Printf("paid parcel %d (%s) of installment #%d\n", pn, amt.String(), id)
-			return nil
+			return tell(cmd, "pay_parcel", core.OfInstallment{InstallmentID: id})
 		},
 	}
 }
@@ -131,29 +90,22 @@ func installmentEditCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			inst, err := app.Store.GetInstallment(id)
-			if err != nil {
-				return err
-			}
-			newTotal := inst.Total
-			newN := inst.NParcels
+			in := core.EditInstallment{ID: id}
 			if cmd.Flags().Changed("total") {
-				newTotal, err = parseAmount(total, app.Cfg.InputCentsMode())
+				amt, err := decimal(total)
 				if err != nil {
 					return err
 				}
+				in.Total = &amt
 			}
 			if cmd.Flags().Changed("parcels") {
-				newN, err = strconv.Atoi(parcels)
-				if err != nil || newN < 1 {
-					return fmt.Errorf("parcels must be a positive integer")
+				n, err := strconv.Atoi(parcels)
+				if err != nil {
+					return core.Invalid("parcels must be a positive integer")
 				}
+				in.Parcels = &n
 			}
-			if err := app.Store.EditInstallment(id, newTotal, newN); err != nil {
-				return err
-			}
-			fmt.Printf("updated installment #%d: %s in %dx\n", id, newTotal.String(), newN)
-			return nil
+			return tell(cmd, "edit_installment", in)
 		},
 	}
 	c.Flags().StringVarP(&total, "total", "t", "", "new total amount")
@@ -166,16 +118,6 @@ func installmentRmCmd() *cobra.Command {
 		Use:   "rm <id>",
 		Short: "Delete an installment and all its parcels",
 		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			id, err := parseID(args[0])
-			if err != nil {
-				return err
-			}
-			if err := app.Store.DeleteInstallment(id); err != nil {
-				return err
-			}
-			fmt.Printf("deleted installment #%d\n", id)
-			return nil
-		},
+		RunE:  func(cmd *cobra.Command, args []string) error { return byID(cmd, "delete_installment", args[0]) },
 	}
 }

@@ -1,24 +1,38 @@
 package audit
 
 import (
-	"path/filepath"
+	"context"
 	"testing"
+	"time"
 
+	"github.com/SamuelDenani/fin-buddy/internal/core"
 	"github.com/SamuelDenani/fin-buddy/internal/insights"
 	"github.com/SamuelDenani/fin-buddy/internal/model"
-	"github.com/SamuelDenani/fin-buddy/internal/money"
-	"github.com/SamuelDenani/fin-buddy/internal/store"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
+func newCore(t *testing.T) core.Caller {
+	t.Helper()
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	c, err := core.Open(func() time.Time { return time.Date(2026, 6, 21, 12, 0, 0, 0, time.UTC) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	return c.As(core.Owner)
+}
+
+func do(t *testing.T, c core.Caller, tool string, in any) {
+	t.Helper()
+	if _, err := core.Do[any](context.Background(), c, tool, in); err != nil {
+		t.Fatalf("%s: %v", tool, err)
+	}
+}
+
 func seedModel(t *testing.T) Model {
 	t.Helper()
-	st, err := store.OpenAt(filepath.Join(t.TempDir(), "fin.db"))
-	if err != nil {
-		t.Fatalf("OpenAt: %v", err)
-	}
-	t.Cleanup(func() { st.Close() })
-	return New(st, "2026-06", "2026-06-21", Options{})
+	c := newCore(t)
+	return New(c, "2026-06", "2026-06-21", Options{})
 }
 
 func update(m Model, msg tea.Msg) Model {
@@ -75,12 +89,8 @@ func TestMonthNavNextCapped(t *testing.T) {
 }
 
 func TestMonthNavNextPastMonth(t *testing.T) {
-	st, err := store.OpenAt(filepath.Join(t.TempDir(), "fin.db"))
-	if err != nil {
-		t.Fatalf("OpenAt: %v", err)
-	}
-	t.Cleanup(func() { st.Close() })
-	m := New(st, "2026-04", "2026-06-21", Options{})
+	c := newCore(t)
+	m := New(c, "2026-04", "2026-06-21", Options{})
 	m2 := update(m, tea.KeyMsg{Type: tea.KeyRight})
 	if m2.month != "2026-05" {
 		t.Errorf("after → on past month: month = %q, want 2026-05", m2.month)
@@ -162,26 +172,14 @@ func TestEnterHeatmapDrillsToTransactions(t *testing.T) {
 }
 
 func TestTransactionsTab_DrillThenClearRebuildsTable(t *testing.T) {
-	st, err := store.OpenAt(filepath.Join(t.TempDir(), "fin.db"))
-	if err != nil {
-		t.Fatalf("OpenAt: %v", err)
-	}
-	t.Cleanup(func() { st.Close() })
+	c := newCore(t)
 
-	catID, err := st.CreateCategory(model.Category{Name: "Food", Kind: "expense"})
-	if err != nil {
-		t.Fatalf("CreateCategory: %v", err)
-	}
+	do(t, c, "add_category", core.AddCategory{Name: "Food"})
 	for _, d := range []string{"2026-06-10", "2026-06-15"} {
-		if _, err := st.CreateTransaction(model.Transaction{
-			Type: model.Expense, Amount: money.Money(5000), CategoryID: catID,
-			Title: "lunch", Date: d,
-		}); err != nil {
-			t.Fatalf("CreateTransaction %s: %v", d, err)
-		}
+		do(t, c, "add_entry", core.AddEntry{Type: model.Expense, Amount: "50.00", Category: "Food", Title: "lunch", Date: d})
 	}
 
-	m := New(st, "2026-06", "2026-06-21", Options{})
+	m := New(c, "2026-06", "2026-06-21", Options{})
 	m.data = &insights.MonthData{Month: "2026-06", Today: "2026-06-21", DaysInMonth: 30}
 	m.focusDay = focusedDay{date: "2026-06-10", inMonth: true}
 
@@ -201,24 +199,6 @@ func TestTransactionsTab_DrillThenClearRebuildsTable(t *testing.T) {
 	}
 }
 
-func TestEffectiveToday(t *testing.T) {
-	cases := []struct {
-		month, today, want string
-	}{
-		{"2026-06", "2026-06-21", "2026-06-21"},
-		{"2026-05", "2026-06-21", "2026-05-31"},
-		{"2026-02", "2026-06-21", "2026-02-28"},
-		{"2026-06", "", ""}, // malformed realToday: no panic, returned as-is
-		{"2026-06", "x", "x"},
-	}
-	for _, c := range cases {
-		got := effectiveToday(c.month, c.today)
-		if got != c.want {
-			t.Errorf("effectiveToday(%q, %q) = %q, want %q", c.month, c.today, got, c.want)
-		}
-	}
-}
-
 func TestViewNonEmpty(t *testing.T) {
 	m := seedModel(t)
 	m.data = &insights.MonthData{Month: "2026-06", Today: "2026-06-21", DaysInMonth: 30}
@@ -229,14 +209,10 @@ func TestViewNonEmpty(t *testing.T) {
 }
 
 func TestAIKeyBeforeDataLoaded(t *testing.T) {
-	st, err := store.OpenAt(filepath.Join(t.TempDir(), "fin.db"))
-	if err != nil {
-		t.Fatalf("OpenAt: %v", err)
-	}
-	t.Cleanup(func() { st.Close() })
+	c := newCore(t)
 
 	// Create model on Insights tab with data not yet loaded (m.data == nil).
-	m := New(st, "2026-06", "2026-06-21", Options{
+	m := New(c, "2026-06", "2026-06-21", Options{
 		AIFetch: func(md insights.MonthData, ins []insights.Insight) (string, error) {
 			return "test", nil
 		},
@@ -262,13 +238,9 @@ func TestAIKeyBeforeDataLoaded(t *testing.T) {
 // TestInitPreserveRealToday verifies that New() stores real today (not the
 // past-month's last day) in m.today, so forward nav from a past month still works.
 func TestInitPreserveRealToday(t *testing.T) {
-	st, err := store.OpenAt(filepath.Join(t.TempDir(), "fin.db"))
-	if err != nil {
-		t.Fatalf("OpenAt: %v", err)
-	}
-	t.Cleanup(func() { st.Close() })
+	c := newCore(t)
 
-	m := New(st, "2026-03", "2026-06-21", Options{})
+	m := New(c, "2026-03", "2026-06-21", Options{})
 
 	if m.today != "2026-06-21" {
 		t.Errorf("m.today = %q, want 2026-06-21 (real today must not be clamped to past month)", m.today)
@@ -279,13 +251,9 @@ func TestInitPreserveRealToday(t *testing.T) {
 // correctly — a regression that would occur if the CLI passed the past month's
 // last day as today (permanently blocking the nav cap check next <= m.today[:7]).
 func TestInitPastMonthForwardNav(t *testing.T) {
-	st, err := store.OpenAt(filepath.Join(t.TempDir(), "fin.db"))
-	if err != nil {
-		t.Fatalf("OpenAt: %v", err)
-	}
-	t.Cleanup(func() { st.Close() })
+	c := newCore(t)
 
-	m := New(st, "2026-03", "2026-06-21", Options{})
+	m := New(c, "2026-03", "2026-06-21", Options{})
 
 	m2 := update(m, tea.KeyMsg{Type: tea.KeyRight})
 	if m2.month != "2026-04" {

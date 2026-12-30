@@ -7,8 +7,6 @@ import (
 
 	"github.com/charmbracelet/huh"
 	"github.com/mattn/go-isatty"
-
-	"github.com/SamuelDenani/fin-buddy/internal/store"
 )
 
 type FieldKind int
@@ -29,7 +27,7 @@ type Field struct {
 	Required bool    // missing + required triggers the fallback
 	Value    *string // seeded from the flag; the form writes back through it
 	Kind     FieldKind
-	Options  func(*store.Store) ([]huh.Option[string], error) // Select only
+	Options  func() ([]huh.Option[string], error) // Select only
 	Validate func(string) error
 }
 
@@ -50,14 +48,14 @@ func missingRequired(fields []Field) []Field {
 	return miss
 }
 
-// EnsureComplete returns nil when every required field is set. Otherwise, on an
-// interactive terminal it launches a Huh form seeded with the provided values;
-// off a terminal it returns an error naming the missing flags (never hangs).
-func EnsureComplete(title string, st *store.Store, fields []Field) error {
+// EnsureComplete returns nil when every required field is set. Otherwise, when
+// interactive it launches a Huh form seeded with the provided values; when not
+// it returns an error naming the missing flags (never hangs).
+func EnsureComplete(title string, interactive bool, fields []Field) error {
 	if len(missingRequired(fields)) == 0 {
 		return nil
 	}
-	if !interactive() {
+	if !interactive {
 		var flags []string
 		for _, f := range missingRequired(fields) {
 			flags = append(flags, "--"+f.Key)
@@ -65,7 +63,7 @@ func EnsureComplete(title string, st *store.Store, fields []Field) error {
 		return fmt.Errorf("missing required flag(s): %s (no terminal available for interactive entry)",
 			strings.Join(flags, " "))
 	}
-	if err := runForm(title, st, fields); err != nil {
+	if err := runForm(title, fields); err != nil {
 		return err
 	}
 	// A field left blank in the form is still a hard error.
@@ -75,15 +73,12 @@ func EnsureComplete(title string, st *store.Store, fields []Field) error {
 	return nil
 }
 
-func interactive() bool {
+// IsInteractive reports whether an interactive terminal is available.
+func IsInteractive() bool {
 	return isatty.IsTerminal(os.Stdin.Fd()) && isatty.IsTerminal(os.Stdout.Fd())
 }
 
-// IsInteractive reports whether an interactive terminal is available, for
-// commands that build their own forms instead of using EnsureComplete.
-func IsInteractive() bool { return interactive() }
-
-func runForm(title string, st *store.Store, fields []Field) error {
+func runForm(title string, fields []Field) error {
 	hfields := make([]huh.Field, 0, len(fields)+1)
 	if title != "" {
 		hfields = append(hfields, huh.NewNote().Title(title))
@@ -92,7 +87,7 @@ func runForm(title string, st *store.Store, fields []Field) error {
 		f := fields[i]
 		switch f.Kind {
 		case Select:
-			opts, err := f.Options(st)
+			opts, err := f.Options()
 			if err != nil {
 				return fmt.Errorf("loading options for %s: %w", f.Key, err)
 			}

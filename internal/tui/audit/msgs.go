@@ -2,8 +2,8 @@ package audit
 
 import "github.com/SamuelDenani/fin-buddy/internal/insights"
 
-// dataLoadedMsg is the Bubble Tea message returned when BuildMonthData
-// completes. month is included so stale responses for a previous month
+// dataLoadedMsg is the Bubble Tea message returned when the month's
+// data arrives. month is included so stale responses for a previous month
 // navigation can be discarded.
 type dataLoadedMsg struct {
 	data  insights.MonthData

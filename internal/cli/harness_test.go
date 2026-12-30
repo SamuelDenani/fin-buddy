@@ -22,17 +22,9 @@ func fin(t *testing.T, args ...string) (string, error) {
 
 	stdout := os.Stdout
 	os.Stdout = w
-	root := newRoot()
-	root.SetArgs(args)
-	runErr := root.Execute()
+	runErr := run(args)
 	os.Stdout = stdout
 	w.Close()
-
-	// Cobra skips the post-run hook when a command fails, so the store may
-	// still be open. Closing it twice is harmless.
-	if app != nil && app.Store != nil {
-		app.Store.Close()
-	}
 	return <-out, runErr
 }
 

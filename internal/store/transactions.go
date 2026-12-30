@@ -150,7 +150,7 @@ func (s *Store) DeleteTransaction(id int64) error {
 		return err
 	}
 	if t.InstallmentID != nil {
-		return fmt.Errorf("transaction #%d is an installment parcel — delete the whole purchase with `fin installment rm %d`", id, *t.InstallmentID)
+		return refuse("transaction #%d is an installment parcel — delete the whole purchase with `fin installment rm %d`", id, *t.InstallmentID)
 	}
 	res, err := s.q().Exec(`DELETE FROM transactions WHERE id = ?`, id)
 	if err != nil {

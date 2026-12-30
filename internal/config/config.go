@@ -2,11 +2,10 @@ package config
 
 import (
 	"fmt"
+	"maps"
 	"sort"
 	"strconv"
 	"strings"
-
-	"github.com/SamuelDenani/fin-buddy/internal/store"
 )
 
 // Keys for app config (static preferences). Recurring rules are a separate
@@ -31,51 +30,20 @@ var defaults = map[string]string{
 	KeyAIModel:              "claude-haiku-4-5",
 }
 
-// Config is the in-memory cache of the config table, loaded once at startup.
+// Config is a read-only view of the config table over the defaults.
 type Config struct {
-	st     *store.Store
 	values map[string]string
 }
 
-// Load reads all config rows into memory, seeding any missing default keys.
-func Load(st *store.Store) (*Config, error) {
-	c := &Config{st: st, values: map[string]string{}}
-	rows, err := st.DB.Query("SELECT key, value FROM config")
-	if err != nil {
-		return nil, fmt.Errorf("loading config: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var k, v string
-		if err := rows.Scan(&k, &v); err != nil {
-			return nil, fmt.Errorf("scanning config: %w", err)
-		}
-		c.values[k] = v
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	for k, v := range defaults {
-		if _, ok := c.values[k]; !ok {
-			if err := c.Set(k, v); err != nil {
-				return nil, err
-			}
-		}
-	}
-	return c, nil
+// New builds a Config from the stored values; missing keys take their default.
+func New(stored map[string]string) *Config {
+	c := &Config{values: maps.Clone(defaults)}
+	maps.Copy(c.values, stored)
+	return c
 }
 
-// Set upserts a config key and updates the cache.
-func (c *Config) Set(key, value string) error {
-	_, err := c.st.DB.Exec(
-		"INSERT INTO config(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-		key, value)
-	if err != nil {
-		return fmt.Errorf("setting config %q: %w", key, err)
-	}
-	c.values[key] = value
-	return nil
-}
+// Values returns every key with its effective value.
+func (c *Config) Values() map[string]string { return maps.Clone(c.values) }
 
 func (c *Config) Get(key string) string { return c.values[key] }
 

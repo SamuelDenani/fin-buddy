@@ -28,47 +28,47 @@ type Insight struct {
 
 // CatAmount is a per-category amount row (input to Compute).
 type CatAmount struct {
-	Name   string
-	Amount money.Money
+	Name   string      `json:"name"`
+	Amount money.Money `json:"amount_cents"`
 }
 
 // CatBudget is a budget-vs-actual row for one category (input to Compute).
 type CatBudget struct {
-	Name   string
-	Budget money.Money
-	Actual money.Money
+	Name   string      `json:"name"`
+	Budget money.Money `json:"budget_cents"`
+	Actual money.Money `json:"actual_cents"`
 }
 
 // DayStat is a per-day expense summary (input to Compute; mirrors store.DayStat
 // without importing store).
 type DayStat struct {
-	Date  string // YYYY-MM-DD
-	Count int
-	Total money.Money
+	Date  string      `json:"date"` // YYYY-MM-DD
+	Count int         `json:"count"`
+	Total money.Money `json:"total_cents"`
 }
 
 // TxBrief is a lightweight transaction row for the top-spends insight.
 type TxBrief struct {
-	Title  string
-	Amount money.Money
-	Date   string // YYYY-MM-DD
+	Title  string      `json:"title"`
+	Amount money.Money `json:"amount_cents"`
+	Date   string      `json:"date"` // YYYY-MM-DD
 }
 
 // MonthData is the full deterministic-insight input for one month.
 type MonthData struct {
-	Month       string // YYYY-MM
-	Today       string // YYYY-MM-DD
-	DaysInMonth int
-	Income      money.Money
-	Expense     money.Money
-	Categories  []CatAmount // this month, expense, desc by amount
-	Prior       []CatAmount // prior month, expense (for MoM movers)
-	Budgets     []CatBudget
-	Committed   money.Money
-	Upcoming30  money.Money
-	Days        []DayStat   // zero-days omitted
-	TrailingAvg []CatAmount // trailing 3-month per-category mean
-	Top         []TxBrief   // largest single expenses, desc, cap 5
+	Month       string      `json:"month"` // YYYY-MM
+	Today       string      `json:"today"` // YYYY-MM-DD
+	DaysInMonth int         `json:"days_in_month"`
+	Income      money.Money `json:"income_cents"`
+	Expense     money.Money `json:"expense_cents"`
+	Categories  []CatAmount `json:"categories"` // this month, expense, desc by amount
+	Prior       []CatAmount `json:"prior"`      // prior month, expense (for MoM movers)
+	Budgets     []CatBudget `json:"budgets"`
+	Committed   money.Money `json:"committed_cents"`
+	Upcoming30  money.Money `json:"upcoming_30_days_cents"`
+	Days        []DayStat   `json:"days"`         // zero-days omitted
+	TrailingAvg []CatAmount `json:"trailing_avg"` // trailing 3-month per-category mean
+	Top         []TxBrief   `json:"top"`          // largest single expenses, desc, cap 5
 }
 
 // Compute returns the deterministic insight set for a month, in a stable

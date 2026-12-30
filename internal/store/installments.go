@@ -151,7 +151,7 @@ func (s *Store) PayNextParcel(instID int64) (int, money.Money, error) {
 		 WHERE installment_id = ? AND paid_at IS NULL ORDER BY parcel_no LIMIT 1`, instID).
 		Scan(&txID, &parcelNo, &amt)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, 0, fmt.Errorf("installment #%d: all parcels already paid", instID)
+		return 0, 0, refuse("installment #%d: all parcels already paid", instID)
 	}
 	if err != nil {
 		return 0, 0, err
@@ -185,12 +185,12 @@ func (s *Store) editInstallment(id int64, newTotal money.Money, newN int) error 
 	}
 	paidCount := len(paidAmounts)
 	if newN < paidCount {
-		return fmt.Errorf("cannot reduce to %d parcels: %d already paid", newN, paidCount)
+		return refuse("cannot reduce to %d parcels: %d already paid", newN, paidCount)
 	}
 	unpaidCount := newN - paidCount
 	newUnpaid, err := installment.RedistributeUnpaid(newTotal, paidAmounts, unpaidCount)
 	if err != nil {
-		return err
+		return refuse("%s", err)
 	}
 
 	if _, err := s.q().Exec(`DELETE FROM transactions WHERE installment_id = ? AND paid_at IS NULL`, id); err != nil {

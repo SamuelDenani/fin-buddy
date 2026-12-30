@@ -1,14 +1,13 @@
 package cli
 
 import (
-	"fmt"
 	"strconv"
 
 	"github.com/spf13/cobra"
 
+	"github.com/SamuelDenani/fin-buddy/internal/core"
 	"github.com/SamuelDenani/fin-buddy/internal/model"
 	"github.com/SamuelDenani/fin-buddy/internal/money"
-	"github.com/SamuelDenani/fin-buddy/internal/store"
 )
 
 func newListCmd() *cobra.Command {
@@ -20,61 +19,20 @@ func newListCmd() *cobra.Command {
 		Short:   "List transactions",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if month != "" {
-				if err := validateMonth(month); err != nil {
-					return err
+			in := core.ListEntries{
+				From: from, To: to, Month: month, Type: model.TxType(typ),
+				Category: category, Method: card, Limit: limit,
+			}
+			return call(cmd, "list_entries", in, func(r core.Result[[]core.Entry]) {
+				rows := make([][]string, 0, len(r.Data))
+				for _, e := range r.Data {
+					rows = append(rows, []string{
+						strconv.FormatInt(e.ID, 10), e.Date, string(e.Type), signedAmount(e).String(),
+						e.Category, e.Title, dash(e.Method),
+					})
 				}
-			}
-			if from != "" {
-				if err := validateDate(from); err != nil {
-					return err
-				}
-			}
-			if to != "" {
-				if err := validateDate(to); err != nil {
-					return err
-				}
-			}
-			f := store.TxFilter{From: from, To: to, Month: month, Limit: limit}
-			if typ != "" {
-				if typ != "income" && typ != "expense" {
-					return fmt.Errorf("type must be 'income' or 'expense'")
-				}
-				f.Type = model.TxType(typ)
-			}
-			if category != "" {
-				cat, err := app.Store.GetCategoryByName(category)
-				if err != nil {
-					return err
-				}
-				f.CategoryID = &cat.ID
-			}
-			if card != "" {
-				m, err := app.Store.GetPaymentMethodByName(card)
-				if err != nil {
-					return err
-				}
-				f.MethodID = &m.ID
-			}
-
-			txs, err := app.Store.ListTransactions(f)
-			if err != nil {
-				return err
-			}
-			rows := make([][]string, 0, len(txs))
-			for _, t := range txs {
-				rows = append(rows, []string{
-					strconv.FormatInt(t.ID, 10),
-					t.Date,
-					string(t.Type),
-					signedAmount(t).String(),
-					t.CategoryName,
-					t.Title,
-					dash(t.MethodName),
-				})
-			}
-			renderTable([]string{"ID", "DATE", "TYPE", "AMOUNT", "CATEGORY", "TITLE", "METHOD"}, rows)
-			return nil
+				renderTable([]string{"ID", "DATE", "TYPE", "AMOUNT", "CATEGORY", "TITLE", "METHOD"}, rows)
+			})
 		},
 	}
 	c.Flags().StringVarP(&from, "from", "f", "", "start date YYYY-MM-DD")
@@ -89,16 +47,9 @@ func newListCmd() *cobra.Command {
 }
 
 // signedAmount renders expenses as negative for at-a-glance reading.
-func signedAmount(t model.Transaction) money.Money {
-	if t.Type == model.Expense {
-		return -t.Amount
+func signedAmount(e core.Entry) money.Money {
+	if e.Type == model.Expense {
+		return -e.Amount
 	}
-	return t.Amount
-}
-
-func dash(s string) string {
-	if s == "" {
-		return "-"
-	}
-	return s
+	return e.Amount
 }

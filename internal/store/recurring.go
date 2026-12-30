@@ -128,28 +128,10 @@ func windowStart(r model.Recurring) (string, error) {
 	return r.StartDate, nil
 }
 
-// Materialize generates every due transaction for active rules up to and
-// including today, then advances each rule's watermark. The UNIQUE constraint
-// on (recurring_id, occurrence_date) makes this idempotent: running twice never
+// MaterializeRule generates every due transaction of one active rule up to and
+// including today, then advances its watermark. The UNIQUE constraint on
+// (recurring_id, occurrence_date) makes this idempotent: running twice never
 // double-inserts. Returns the number of transactions actually inserted.
-func (s *Store) Materialize(today string) (int, error) {
-	rules, err := s.ListRecurring(false)
-	if err != nil {
-		return 0, err
-	}
-	inserted := 0
-	for _, r := range rules {
-		n, err := s.materializeRule(r, today)
-		inserted += n
-		if err != nil {
-			return inserted, err
-		}
-	}
-	return inserted, nil
-}
-
-// MaterializeRule materializes due occurrences for a single active rule. Used
-// right after creating a rule so only that rule's due rows appear, not others'.
 func (s *Store) MaterializeRule(id int64, today string) (int, error) {
 	r, err := s.GetRecurring(id)
 	if err != nil {

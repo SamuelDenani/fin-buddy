@@ -13,20 +13,20 @@ func TestEnsureCompleteAllPresent(t *testing.T) {
 		{Key: "category", Required: true, Value: ptr("Food")},
 		{Key: "note", Required: false, Value: ptr("")},
 	}
-	if err := EnsureComplete("", nil, fields); err != nil {
+	if err := EnsureComplete("", false, fields); err != nil {
 		t.Fatalf("expected nil when all required present, got %v", err)
 	}
 }
 
 func TestEnsureCompleteMissingNonTTYErrors(t *testing.T) {
-	// In `go test` stdin/stdout are not a TTY, so the helper must error with the
-	// missing flag names instead of trying to launch a form.
+	// Without a terminal the helper must error with the missing flag names
+	// instead of trying to launch a form.
 	fields := []Field{
 		{Key: "amount", Required: true, Value: ptr("50")},
 		{Key: "category", Required: true, Value: ptr("")},
 		{Key: "title", Required: true, Value: ptr("  ")},
 	}
-	err := EnsureComplete("", nil, fields)
+	err := EnsureComplete("", false, fields)
 	if err == nil {
 		t.Fatal("expected error for missing required fields, got nil")
 	}

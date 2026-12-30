@@ -1,24 +1,49 @@
-package audit
+package core
 
 import (
 	"fmt"
 	"sort"
 	"time"
 
+	"github.com/SamuelDenani/fin-buddy/internal/dates"
 	"github.com/SamuelDenani/fin-buddy/internal/insights"
 	"github.com/SamuelDenani/fin-buddy/internal/model"
 	"github.com/SamuelDenani/fin-buddy/internal/money"
 	"github.com/SamuelDenani/fin-buddy/internal/store"
-	tea "github.com/charmbracelet/bubbletea"
 )
 
-// BuildMonthData calls store and assembles the insights input for a month.
-// today is normally the real today; when month is in the past, pass that
-// month's last day so pace/burndown read as a completed month.
-func BuildMonthData(st *store.Store, month, today string) (insights.MonthData, error) {
+func monthData(c *call, in OfMonth) (string, any, error) {
+	month, err := c.monthOrCurrent(in.Month)
+	if err != nil {
+		return "", nil, err
+	}
+	md, err := buildMonthData(c.store, month, effectiveToday(month, c.today()))
+	if err != nil {
+		return "", nil, err
+	}
+	return "Month data — " + month, md, nil
+}
+
+// effectiveToday is today inside the current month and the month's last day in
+// any other.
+func effectiveToday(month, today string) string {
+	if month == today[:7] {
+		return today
+	}
 	t, err := time.Parse("2006-01", month)
 	if err != nil {
-		return insights.MonthData{}, fmt.Errorf("BuildMonthData: invalid month %q: %w", month, err)
+		return today
+	}
+	return dates.ClampedDate(t.Year(), t.Month(), 31)
+}
+
+// buildMonthData calls store and assembles the insights input for a month.
+// today is normally the real today; when month is in the past, pass that
+// month's last day so pace/burndown read as a completed month.
+func buildMonthData(st *store.Store, month, today string) (insights.MonthData, error) {
+	t, err := time.Parse("2006-01", month)
+	if err != nil {
+		return insights.MonthData{}, fmt.Errorf("buildMonthData: invalid month %q: %w", month, err)
 	}
 	from := month + "-01"
 	// Last day of the month: advance to first of next month, subtract one day.
@@ -29,13 +54,13 @@ func BuildMonthData(st *store.Store, month, today string) (insights.MonthData, e
 	// Cashflow: income + expense totals.
 	income, expense, err := st.Cashflow(from, to)
 	if err != nil {
-		return insights.MonthData{}, fmt.Errorf("BuildMonthData cashflow: %w", err)
+		return insights.MonthData{}, fmt.Errorf("buildMonthData cashflow: %w", err)
 	}
 
 	// This month's category expense totals.
 	catTotals, err := st.CategoryTotals(from, to, model.Expense)
 	if err != nil {
-		return insights.MonthData{}, fmt.Errorf("BuildMonthData category totals: %w", err)
+		return insights.MonthData{}, fmt.Errorf("buildMonthData category totals: %w", err)
 	}
 	categories := make([]insights.CatAmount, 0, len(catTotals))
 	for _, ct := range catTotals {
@@ -49,7 +74,7 @@ func BuildMonthData(st *store.Store, month, today string) (insights.MonthData, e
 	priorTo := priorLastDay.Format("2006-01-02")
 	priorCatTotals, err := st.CategoryTotals(priorFrom, priorTo, model.Expense)
 	if err != nil {
-		return insights.MonthData{}, fmt.Errorf("BuildMonthData prior category totals: %w", err)
+		return insights.MonthData{}, fmt.Errorf("buildMonthData prior category totals: %w", err)
 	}
 	prior := make([]insights.CatAmount, 0, len(priorCatTotals))
 	for _, ct := range priorCatTotals {
@@ -59,7 +84,7 @@ func BuildMonthData(st *store.Store, month, today string) (insights.MonthData, e
 	// Budget vs actual.
 	budgetActuals, err := st.BudgetVsActual(month)
 	if err != nil {
-		return insights.MonthData{}, fmt.Errorf("BuildMonthData budget vs actual: %w", err)
+		return insights.MonthData{}, fmt.Errorf("buildMonthData budget vs actual: %w", err)
 	}
 	budgets := make([]insights.CatBudget, 0, len(budgetActuals))
 	for _, ba := range budgetActuals {
@@ -73,25 +98,25 @@ func BuildMonthData(st *store.Store, month, today string) (insights.MonthData, e
 	// Committed expense this month (installments + recurring).
 	committed, err := st.CommittedExpense(from, to)
 	if err != nil {
-		return insights.MonthData{}, fmt.Errorf("BuildMonthData committed: %w", err)
+		return insights.MonthData{}, fmt.Errorf("buildMonthData committed: %w", err)
 	}
 
 	// Upcoming 30 days from today (exclusive lower bound).
 	upcoming30T, err := time.Parse("2006-01-02", today)
 	if err != nil {
-		return insights.MonthData{}, fmt.Errorf("BuildMonthData: invalid today %q: %w", today, err)
+		return insights.MonthData{}, fmt.Errorf("buildMonthData: invalid today %q: %w", today, err)
 	}
 	upcoming30From := upcoming30T.AddDate(0, 0, 1).Format("2006-01-02")
 	upcoming30To := upcoming30T.AddDate(0, 0, 30).Format("2006-01-02")
 	upcoming30, err := st.CommittedExpense(upcoming30From, upcoming30To)
 	if err != nil {
-		return insights.MonthData{}, fmt.Errorf("BuildMonthData upcoming30: %w", err)
+		return insights.MonthData{}, fmt.Errorf("buildMonthData upcoming30: %w", err)
 	}
 
 	// Per-day activity for the heatmap (this month only).
 	storeDays, err := st.DailyActivity(from, to)
 	if err != nil {
-		return insights.MonthData{}, fmt.Errorf("BuildMonthData daily activity: %w", err)
+		return insights.MonthData{}, fmt.Errorf("buildMonthData daily activity: %w", err)
 	}
 	days := make([]insights.DayStat, 0, len(storeDays))
 	for _, d := range storeDays {
@@ -101,7 +126,7 @@ func BuildMonthData(st *store.Store, month, today string) (insights.MonthData, e
 	// Trailing 3-month per-category averages for anomaly detection.
 	trailingAvg, err := buildTrailingAvg(st, t)
 	if err != nil {
-		return insights.MonthData{}, fmt.Errorf("BuildMonthData trailing avg: %w", err)
+		return insights.MonthData{}, fmt.Errorf("buildMonthData trailing avg: %w", err)
 	}
 
 	// Top 5 expenses this month by amount descending.
@@ -111,7 +136,7 @@ func BuildMonthData(st *store.Store, month, today string) (insights.MonthData, e
 		Type: model.Expense,
 	})
 	if err != nil {
-		return insights.MonthData{}, fmt.Errorf("BuildMonthData top expenses: %w", err)
+		return insights.MonthData{}, fmt.Errorf("buildMonthData top expenses: %w", err)
 	}
 	sort.Slice(allExpenses, func(i, j int) bool {
 		return allExpenses[i].Amount > allExpenses[j].Amount
@@ -171,12 +196,4 @@ func buildTrailingAvg(st *store.Store, t time.Time) ([]insights.CatAmount, error
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Amount > out[j].Amount })
 	return out, nil
-}
-
-// loadDataCmd is the tea.Cmd that loads MonthData in the background.
-func loadDataCmd(st *store.Store, month, today string) tea.Cmd {
-	return func() tea.Msg {
-		md, err := BuildMonthData(st, month, today)
-		return dataLoadedMsg{data: md, err: err, month: month}
-	}
 }

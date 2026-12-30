@@ -1,24 +1,25 @@
 package audit
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
+	"github.com/SamuelDenani/fin-buddy/internal/core"
 	"github.com/SamuelDenani/fin-buddy/internal/insights"
 	"github.com/SamuelDenani/fin-buddy/internal/model"
-	"github.com/SamuelDenani/fin-buddy/internal/store"
 	"github.com/charmbracelet/bubbles/table"
 	"github.com/charmbracelet/lipgloss"
 )
 
-func buildTxTableFromStore(st *store.Store, md insights.MonthData, dayFilter string) (table.Model, error) {
-	f := store.TxFilter{Month: md.Month}
+func buildTxTable(c core.Caller, md insights.MonthData, dayFilter string) (table.Model, error) {
+	in := core.ListEntries{Month: md.Month}
 	if dayFilter != "" {
-		f.From = dayFilter
-		f.To = dayFilter
-		f.Month = ""
+		in.From = dayFilter
+		in.To = dayFilter
+		in.Month = ""
 	}
-	txs, err := st.ListTransactions(f)
+	res, err := core.Do[[]core.Entry](context.Background(), c, "list_entries", in)
 	if err != nil {
 		return table.Model{}, fmt.Errorf("list transactions: %w", err)
 	}
@@ -32,8 +33,8 @@ func buildTxTableFromStore(st *store.Store, md insights.MonthData, dayFilter str
 		{Title: "METHOD", Width: 12},
 	}
 
-	rows := make([]table.Row, 0, len(txs))
-	for _, tx := range txs {
+	rows := make([]table.Row, 0, len(res.Data))
+	for _, tx := range res.Data {
 		amtStr := tx.Amount.String()
 		if tx.Type == model.Expense {
 			amtStr = "-" + amtStr
@@ -42,9 +43,9 @@ func buildTxTableFromStore(st *store.Store, md insights.MonthData, dayFilter str
 			tx.Date,
 			string(tx.Type),
 			amtStr,
-			tx.CategoryName,
+			tx.Category,
 			tx.Title,
-			dash(tx.MethodName),
+			dash(tx.Method),
 		})
 	}
 
