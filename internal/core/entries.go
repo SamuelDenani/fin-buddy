@@ -10,14 +10,15 @@ import (
 )
 
 type AddEntry struct {
-	Type     model.TxType `json:"type"`
-	Amount   string       `json:"amount"` // decimal text, "32.50"
-	Category string       `json:"category"`
-	Title    string       `json:"title"`
+	Type     model.TxType `json:"type" jsonschema:"expense or income"`
+	Amount   string       `json:"amount" jsonschema:"decimal text in reais, such as 32.50; the total of the purchase when it is in parcels"`
+	Category string       `json:"category" jsonschema:"exact name of an existing category, from list_categories"`
+	Title    string       `json:"title" jsonschema:"a few words, such as Lunch"`
 	Note     string       `json:"note,omitempty"`
-	Date     string       `json:"date,omitempty"`    // default today
-	Method   *string      `json:"method,omitempty"`  // default from config, "" for none
-	Parcels  *int         `json:"parcels,omitempty"` // amount becomes the total
+	Date     string       `json:"date,omitempty" jsonschema:"YYYY-MM-DD; leave out for today"`
+	Method   *string      `json:"method,omitempty" jsonschema:"exact name of a payment method, from list_methods; leave out for the default, empty for none"`
+	Parcels  *int         `json:"parcels,omitempty" jsonschema:"number of monthly parcels on a credit card; leave out when paid in one go"`
+	Repeat   bool         `json:"repeat,omitempty" jsonschema:"true only after the person confirmed that an equal entry just recorded is not this one"`
 }
 
 // Added holds either the entry or, for a purchase in parcels, the installment.
@@ -46,6 +47,9 @@ func addEntry(c *call, in AddEntry) (string, any, error) {
 	if in.Title == "" {
 		return "", nil, Invalid("title is required")
 	}
+	if err := c.looksRepeated(in, amt); err != nil {
+		return "", nil, err
+	}
 	if in.Parcels != nil {
 		return addInstallment(c, in, amt, date, cat)
 	}
@@ -70,7 +74,8 @@ func addEntry(c *call, in AddEntry) (string, any, error) {
 		return "", nil, err
 	}
 	out := Added{Entry: &entry}
-	if in.Type == model.Expense {
+	// The alert tells how much a category spent, which is not the chat's to know.
+	if in.Type == model.Expense && c.actor != Chat {
 		if out.Alert, err = c.budgetAlert(cat, date[:7]); err != nil {
 			return "", nil, err
 		}
@@ -90,7 +95,7 @@ func addInstallment(c *call, in AddEntry, total money.Money, start string, cat m
 		return "", nil, err
 	}
 	if m == nil {
-		return "", nil, Invalid("installments require a credit card (--card)")
+		return "", nil, Invalid("installments require a credit card")
 	}
 	if m.Kind != model.KindCredit {
 		return "", nil, Invalid("payment method %q is not a credit card", m.Name)
@@ -200,6 +205,9 @@ type ByID struct {
 }
 
 func deleteEntry(c *call, in ByID) (string, any, error) {
+	if err := c.takeBack(entryTarget(in.ID)); err != nil {
+		return "", nil, err
+	}
 	t, err := c.store.GetTransaction(in.ID)
 	if err != nil {
 		return "", nil, err

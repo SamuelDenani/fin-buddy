@@ -51,6 +51,9 @@ and cannot import `internal/store`, which a test enforces.
 - Categories and payment methods go by name, never by id.
 - `internal/server` serves the core over HTTP and `internal/remote` is a Caller
   that uses it. A repeated write with the same `Idempotency-Key` happens once.
+- The chat comes in through `internal/server/mcp.go`, built from the core's list.
+  What it may do is each tool's `Audience`, and a test holds the exact list. It
+  sees totals, never entries or per-category numbers it did not record.
 - `internal/cli/testdata/session.golden` records what a long session prints.
   Update it (`go test ./internal/cli -run Session -update`) only when the
   output is meant to change, and read the diff.

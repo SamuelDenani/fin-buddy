@@ -114,6 +114,9 @@ type removedInstallment struct {
 }
 
 func deleteInstallment(c *call, in ByID) (string, any, error) {
+	if err := c.takeBack(installmentTarget(in.ID)); err != nil {
+		return "", nil, err
+	}
 	inst, err := c.installment(in.ID)
 	if err != nil {
 		return "", nil, err

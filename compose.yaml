@@ -1,0 +1,58 @@
+# Port 8788 is the owner's API and has no login: private network only.
+# Port 8789 answers /mcp alone, behind FIN_MCP_TOKEN, and is all the tunnel may
+# publish. Secrets come from the environment at start, never from a file.
+name: fin
+
+x-homelab:
+  version: 1
+  title: FinBuddy
+  about: Finanças pessoais
+  web:
+    service: app
+    host: fin
+    port: 8788
+  optional_secrets: [FIN_MCP_TOKEN, FIN_TUNNEL_TOKEN]
+  optional_config: [FIN_HOSTS, FIN_TZ, COMPOSE_PROFILES]
+  snapshot: [data]
+
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      FIN_HOSTS: ${FIN_HOSTS:-}
+      FIN_TZ: ${FIN_TZ:-America/Sao_Paulo}
+      FIN_MCP_TOKEN: ${FIN_MCP_TOKEN:-}
+    volumes: ["data:/data"]
+    networks: [default, tunnel]
+    read_only: true
+    tmpfs: ["/tmp:mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8788/healthz"]
+      interval: 30s
+      start_period: 10s
+    mem_limit: 128m
+
+  # Off unless asked for with COMPOSE_PROFILES=tunnel. In Cloudflare it points at
+  # http://app:8789, the port that knows nothing but /mcp.
+  tunnel:
+    profiles: [tunnel]
+    image: cloudflare/cloudflared:2026.12.2
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${FIN_TUNNEL_TOKEN:-}
+    depends_on: [app]
+    networks: [tunnel]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+
+volumes:
+  data:
+
+networks:
+  tunnel:
