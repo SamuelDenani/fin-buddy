@@ -106,13 +106,20 @@ func OpenAt(path string) (*Store, error) {
 
 func (s *Store) Close() error { return s.DB.Close() }
 
-// backup copies the database next to itself before a migration touches it.
-func (s *Store) backup(version int) error {
-	dest := fmt.Sprintf("%s.v%d-%s.bak", s.path, version, time.Now().Format("20060102-150405"))
-	if _, err := s.DB.Exec("VACUUM INTO ?", dest); err != nil {
-		return fmt.Errorf("backing up before migrating: %w", err)
+// CopyTo writes a consistent copy of the database to a new file.
+func (s *Store) CopyTo(path string) error {
+	if _, err := s.DB.Exec("VACUUM INTO ?", path); err != nil {
+		return fmt.Errorf("copying the database to %s: %w", path, err)
 	}
 	return nil
+}
+
+// Path is the database file.
+func (s *Store) Path() string { return s.path }
+
+// backup copies the database next to itself before a migration touches it.
+func (s *Store) backup(version int) error {
+	return s.CopyTo(fmt.Sprintf("%s.v%d-%s.bak", s.path, version, time.Now().Format("20060102-150405")))
 }
 
 // migrate applies any embedded migrations whose ordinal exceeds user_version.

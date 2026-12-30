@@ -67,9 +67,6 @@ func addTxCmd(txType model.TxType) *cobra.Command {
 		Short:   fmt.Sprintf("Add an %s (optionally installment or recurring)", use),
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if e.Date == "" {
-				e.Date = today()
-			}
 			if e.Card == "" {
 				e.Card = app.Cfg.DefaultMethod()
 			}
@@ -182,6 +179,9 @@ func missingFor(e entry) []string {
 // runEntryForm shows the core fields plus a payment-plan selector; the
 // installment and recurring field groups reveal themselves based on the choice.
 func runEntryForm(e *entry, txType model.TxType) error {
+	if e.Date == "" {
+		e.Date = today()
+	}
 	allowInstallment := txType == model.Expense
 	catOpts, err := categoryOptions(txType)()
 	if err != nil {

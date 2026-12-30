@@ -17,6 +17,7 @@ var update = flag.Bool("update", false, "rewrite the golden files")
 // internal/core, so it is what proves the move changed nothing a person sees.
 func TestSessionOutput(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("FIN_SERVER", "")
 	clock = func() time.Time { return time.Date(2026, 5, 20, 12, 0, 0, 0, time.UTC) }
 	t.Cleanup(func() { clock = time.Now })
 
